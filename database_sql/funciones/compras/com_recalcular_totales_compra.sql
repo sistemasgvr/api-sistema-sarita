@@ -47,7 +47,7 @@ BEGIN
 
     PERFORM com_refrescar_caja_compra(
         v_pago_antes, com_pago_caja_compra(p_id_comprobante),
-        'Compra #' || p_id_comprobante || ' sin efectivo corregida con la caja cerrada',
+        'Se corrigió ' || com_describir_compra(p_id_comprobante),
         p_id_usuario_auditoria
     );
 END;

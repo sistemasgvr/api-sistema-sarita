@@ -19,6 +19,11 @@ FROM
         TRUE
       ),
       (
+        'comprobantes.vender_envase',
+        'Vender cilindro (envase) en el POS: baja comercial por venta',
+        TRUE
+      ),
+      (
         'comprobantes.listar',
         'Listar comprobantes de venta',
         TRUE

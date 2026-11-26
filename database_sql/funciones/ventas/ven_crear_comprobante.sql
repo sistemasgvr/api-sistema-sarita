@@ -1298,7 +1298,7 @@ BEGIN
             v_fecha_venta,
             p_id_sucursal,
             v_total_importe,
-            format('Venta %s-%s sin efectivo registrada con la caja cerrada', v_serie, v_numero),
+            'Se registró ' || ven_describir_comprobante(v_id),
             p_id_usuario_auditoria
         );
     END IF;

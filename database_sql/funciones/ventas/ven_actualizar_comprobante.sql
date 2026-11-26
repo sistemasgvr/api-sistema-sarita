@@ -1052,7 +1052,14 @@ BEGIN
         LOOP
             PERFORM fin_caja_refrescar_cerrada(
                 v_fecha_caja, v_id_sucursal_caja, v_total_nuevo,
-                'Corrección sin efectivo del comprobante #' || p_id,
+                'Se corrigió ' || ven_describir_comprobante(p_id) || CASE
+                    WHEN v_total_nuevo IS DISTINCT FROM v_total_anterior THEN format(
+                        ' · total S/ %s → S/ %s',
+                        to_char(v_total_anterior, 'FM999999990.00'),
+                        to_char(v_total_nuevo, 'FM999999990.00')
+                    )
+                    ELSE ''
+                END,
                 p_id_usuario_auditoria
             );
         END LOOP;

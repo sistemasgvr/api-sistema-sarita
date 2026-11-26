@@ -25,6 +25,7 @@ import {
   CrearCajaDepositoDto,
   CrearCajaGastoDto,
   CrearCajaObservacionDto,
+  EditarCajaComentarioDto,
   FiltroCajaDiaDto,
   FiltroCajaGastosDto,
   FiltroCajaSesionesDto,
@@ -90,6 +91,19 @@ export class CajaController {
   ) {
     dto.idUsuarioAuditoria = req.user.id;
     return this.cajaLogic.actualizarFondo(id, dto);
+  }
+
+  @Patch('sesiones/:id/comentarios/:idEvento')
+  @Permisos(PermisoBanderas.CAJA_EDITAR_COMENTARIO)
+  @ApiOperation({ summary: 'Editar el comentario de apertura, cierre o reapertura de una caja' })
+  editarComentario(
+    @Param('id', ParseIntPipe) id: number,
+    @Param('idEvento', ParseIntPipe) idEvento: number,
+    @Body() dto: EditarCajaComentarioDto,
+    @Req() req: AuthRequest,
+  ) {
+    dto.idUsuarioAuditoria = req.user.id;
+    return this.cajaLogic.editarComentario(id, idEvento, dto);
   }
 
   @Patch('sesiones/:id/cerrar')

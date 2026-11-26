@@ -72,7 +72,7 @@ BEGIN
     IF NOT v_es_efectivo THEN
         PERFORM fin_caja_refrescar_cerrada(
             v_pago.fecha_pago, v_id_sucursal, v_pago.monto,
-            'Pago #' || p_id_pago || ' sin efectivo anulado con la caja cerrada',
+            'Se anuló ' || fin_describir_pago(p_id_pago),
             p_id_usuario
         );
     END IF;

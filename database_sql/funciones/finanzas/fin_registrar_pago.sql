@@ -161,7 +161,7 @@ BEGIN
     IF NOT fin_medio_pago_flag(p_id_medio_pago, 'ES_EFECTIVO') THEN
         PERFORM fin_caja_refrescar_cerrada(
             COALESCE(p_fecha_pago, CURRENT_DATE), v_id_sucursal, v_monto,
-            'Pago #' || v_id_pago || ' sin efectivo registrado con la caja cerrada',
+            'Se registró ' || fin_describir_pago(v_id_pago),
             p_id_usuario
         );
     END IF;
