@@ -13,6 +13,15 @@ DECLARE
     v_numero VARCHAR;
     v_os_id INTEGER;
     v_id_almacen_venta INTEGER;
+    -- Boleta/factura emitida desde una venta sin documento (VSD/NV) vigente
+    v_id_vsd INTEGER;
+    v_ref_vsd VARCHAR;
+    v_tipo_doc_actual VARCHAR;
+    v_tipo_doc_vsd VARCHAR;
+    v_id_tipo_doc_actual INTEGER;
+    v_id_tipo_doc_vsd INTEGER;
+    v_fecha_creacion ven_comprobante.fecha_creacion%TYPE;
+    v_cuentas_devueltas INTEGER := 0;
 BEGIN
     SET TIME ZONE 'America/Lima';
 
@@ -72,6 +81,74 @@ BEGIN
         );
     END IF;
 
+    -- Boleta/factura emitida desde una VSD/NV que sigue vigente: al convertir,
+    -- ven_crear_comprobante pasó a este comprobante la cuenta por cobrar y los
+    -- movimientos de inventario de la VSD. Eliminarlo no deshace la venta (la
+    -- VSD sigue viva), así que esos efectos vuelven a la VSD en vez de darse de
+    -- baja: la cuenta queda activa y el kardex/cilindros siguen con el cliente.
+    SELECT
+        co.id,
+        co.serie || '-' || co.numero,
+        ven_resolver_tipo_documento_ref(tc.descripcion, COALESCE(tv.nombre, 'VENTA')),
+        ven_resolver_tipo_documento_ref(tco.descripcion, COALESCE(tv.nombre, 'VENTA')),
+        c.fecha_creacion
+    INTO v_id_vsd, v_ref_vsd, v_tipo_doc_actual, v_tipo_doc_vsd, v_fecha_creacion
+    FROM ven_comprobante c
+    JOIN gen_lista_opciones tc ON tc.id = c.id_tipo_comprobante
+    LEFT JOIN gen_lista_opciones tv ON tv.id = c.id_tipo_venta
+    JOIN ven_comprobante co ON co.id = c.id_comprobante_origen AND co.estado = 1
+    JOIN gen_lista_opciones tco ON tco.id = co.id_tipo_comprobante
+    WHERE c.id = p_id
+      AND tc.descripcion IN ('01', '03')
+      AND UPPER(COALESCE(tco.descripcion, '')) IN ('NV', 'VSD');
+
+    IF v_id_vsd IS NOT NULL THEN
+        PERFORM 1 FROM ven_comprobante WHERE id = v_id_vsd FOR UPDATE;
+
+        -- Cabecera y cuotas (si es plan) vuelven a apuntar a la VSD, con sus pagos.
+        UPDATE fin_cuenta
+        SET id_comprobante_venta = v_id_vsd,
+            numero_comprobante = v_ref_vsd,
+            id_usuario_modificacion = p_id_usuario_auditoria,
+            fecha_modificacion = NOW()
+        WHERE id_comprobante_venta = p_id
+          AND estado = 1;
+        GET DIAGNOSTICS v_cuentas_devueltas = ROW_COUNT;
+
+        SELECT lo.id INTO v_id_tipo_doc_actual
+        FROM gen_lista_opciones lo
+        JOIN gen_lista l ON l.id = lo.id_lista
+        WHERE l.nombre = 'TipoDocumentoRef' AND lo.nombre = v_tipo_doc_actual AND lo.estado = 1
+        LIMIT 1;
+
+        SELECT lo.id INTO v_id_tipo_doc_vsd
+        FROM gen_lista_opciones lo
+        JOIN gen_lista l ON l.id = lo.id_lista
+        WHERE l.nombre = 'TipoDocumentoRef' AND lo.nombre = v_tipo_doc_vsd AND lo.estado = 1
+        LIMIT 1;
+
+        IF v_id_tipo_doc_actual IS NULL OR v_id_tipo_doc_vsd IS NULL THEN
+            RAISE EXCEPTION 'Tipo de documento de inventario no configurado (% / %)', v_tipo_doc_actual, v_tipo_doc_vsd;
+        END IF;
+
+        -- Solo los movimientos que nacieron con la VSD (creados antes que este
+        -- comprobante). Los ajustes de la conversión y lo propio de este
+        -- comprobante se revierten abajo con ven_revertir_efectos_comprobante.
+        UPDATE inv_movimiento
+        SET id_documento_origen = v_id_vsd,
+            id_tipo_documento_origen = v_id_tipo_doc_vsd,
+            glosa = LEFT(format(
+                'Salida por venta %s (vuelve de %s-%s eliminada)',
+                v_ref_vsd, COALESCE(v_serie, ''), COALESCE(v_numero, p_id::text)
+            ), 300),
+            id_usuario_modificacion = p_id_usuario_auditoria,
+            fecha_modificacion = NOW()
+        WHERE id_tipo_documento_origen = v_id_tipo_doc_actual
+          AND id_documento_origen = p_id
+          AND estado = 1
+          AND fecha_creacion < v_fecha_creacion;
+    END IF;
+
     FOR v_os_id IN
         SELECT d.id
         FROM doc_salida d
@@ -123,7 +200,16 @@ BEGIN
       AND b.estado = 1
       AND COALESCE(d.descripcion, '') !~* 'garant[ií]a'
       AND lo_disp.id IS NOT NULL
-      AND UPPER(TRIM(eb.nombre)) IN ('PENDIENTE_ENVIO', 'EN_PODER_CLIENTE');
+      AND UPPER(TRIM(eb.nombre)) IN ('PENDIENTE_ENVIO', 'EN_PODER_CLIENTE')
+      -- Los cilindros que también están en la VSD vigente siguen con esa venta.
+      AND NOT EXISTS (
+          SELECT 1
+          FROM ven_comprobante_detalle od
+          WHERE v_id_vsd IS NOT NULL
+            AND od.id_comprobante = v_id_vsd
+            AND od.estado = 1
+            AND od.id_balon = b.id
+      );
 
     v_rev := ven_revertir_efectos_comprobante(p_id, p_id_usuario_auditoria, TRUE);
     IF COALESCE(v_rev->>'ok', 'false') <> 'true' THEN
@@ -158,7 +244,13 @@ BEGIN
         RETURN json_build_object('eliminado', FALSE, 'id', p_id);
     END IF;
 
-    RETURN json_build_object('eliminado', TRUE, 'id', p_id);
+    RETURN json_build_object(
+        'eliminado', TRUE,
+        'id', p_id,
+        'id_comprobante_origen', v_id_vsd,
+        'comprobante_origen', v_ref_vsd,
+        'cuentas_devueltas', v_cuentas_devueltas
+    );
 EXCEPTION WHEN OTHERS THEN
     RETURN json_build_object('eliminado', FALSE, 'id', p_id, 'error', SQLERRM);
 END;

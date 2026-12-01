@@ -109,6 +109,10 @@ BEGIN
             (act.id IS NOT NULL) AS tiene_actividad,
             docsal.id AS id_doc_salida,
             docsal.numero AS numero_doc_salida,
+            -- Cuenta por cobrar vigente del comprobante (null = sin crédito activo).
+            cxc.monto AS credito_monto,
+            cxc.saldo AS credito_saldo,
+            cxc.abonado AS credito_abonado,
             c.estado,
             c.fecha_creacion,
             (
@@ -165,6 +169,16 @@ BEGIN
             ORDER BY d.id DESC
             LIMIT 1
         ) docsal ON TRUE
+        LEFT JOIN LATERAL (
+            SELECT
+                SUM(fc.monto_pendiente) AS monto,
+                SUM(fc.monto_saldo) AS saldo,
+                SUM(fc.monto_abonado) AS abonado
+            FROM fin_cuenta fc
+            WHERE fc.id_comprobante_venta = c.id
+              AND fc.estado = 1
+              AND fc.id_cuenta_padre IS NULL
+        ) cxc ON TRUE
         WHERE (p_solo_activos IS NULL OR c.estado = p_solo_activos)
           AND (p_id_tipo_comprobante IS NULL OR c.id_tipo_comprobante = p_id_tipo_comprobante)
           AND (p_id_cliente IS NULL OR c.id_cliente = p_id_cliente)
