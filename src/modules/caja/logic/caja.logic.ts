@@ -13,6 +13,7 @@ import {
   CrearCajaDepositoDto,
   CrearCajaGastoDto,
   CrearCajaObservacionDto,
+  EditarCajaComentarioDto,
   FiltroCajaGastosDto,
   FiltroCajaSesionesDto,
   FiltroLibroDiarioDto,
@@ -30,6 +31,11 @@ export class CajaLogic {
   async actualizarFondo(id: number, dto: ActualizarFondoCajaDto) {
     const result = await this.cajaModel.actualizarFondo(id, dto);
     return mapSingleResult(result, `Sesión de caja ${id} no encontrada`);
+  }
+
+  async editarComentario(idSesion: number, idEvento: number, dto: EditarCajaComentarioDto) {
+    const result = await this.cajaModel.editarComentario(idSesion, idEvento, dto);
+    return mapSingleResult(result, `Comentario ${idEvento} no encontrado`);
   }
 
   async cerrarSesion(id: number, dto: CerrarCajaDto) {

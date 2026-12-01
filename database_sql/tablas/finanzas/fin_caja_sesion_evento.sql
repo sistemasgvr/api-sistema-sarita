@@ -8,6 +8,9 @@ CREATE TABLE public.fin_caja_sesion_evento (
   observacion character varying(500),
   id_usuario integer,
   fecha_hora timestamp with time zone DEFAULT now() NOT NULL,
+  observacion_original character varying(500),
+  id_usuario_edicion integer,
+  fecha_edicion timestamp with time zone,
   CONSTRAINT fin_caja_sesion_evento_tipo_check CHECK (
     (
       (tipo)::text = ANY (

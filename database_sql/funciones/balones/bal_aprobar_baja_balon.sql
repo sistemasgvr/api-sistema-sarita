@@ -35,15 +35,6 @@ BEGIN
         RETURN json_build_object('error', 'Debe indicar el administrador autorizador', 'registro', NULL);
     END IF;
 
-    IF NOT auth_usuario_es_admin_con_permiso(p_id_usuario_autoriza, 'bajas_balon.aprobar') THEN
-        RETURN json_build_object(
-            'error',
-            'La baja debe ser autorizada por un administrador con permiso de aprobar bajas de cilindro',
-            'registro',
-            NULL
-        );
-    END IF;
-
     SELECT
         bb.id_balon,
         bb.id_motivo_baja,
@@ -85,6 +76,39 @@ BEGIN
     WHERE lo.id = v_id_motivo_baja
       AND l.nombre = 'MotivoBajaBalon'
       AND lo.estado = 1;
+
+    -- Autorización:
+    --  * Operativa: administrador con 'bajas_balon.aprobar' (cualquier motivo).
+    --  * Comercial: baja por VENTA ligada a un comprobante, con 'comprobantes.vender_envase'
+    --    (permiso comercial, sin exigir rol Administrador).
+    IF NOT auth_usuario_es_admin_con_permiso(p_id_usuario_autoriza, 'bajas_balon.aprobar')
+       AND NOT (
+           v_nombre_motivo = 'VENDIDO'
+           AND v_id_comprobante_venta IS NOT NULL
+           AND EXISTS (
+               SELECT 1
+               FROM auth_usuarios u
+               INNER JOIN auth_usuarios_roles ur ON ur.id_usuario = u.id AND ur.estado = TRUE
+               INNER JOIN auth_roles r ON r.id = ur.id_rol AND r.estado = TRUE
+               INNER JOIN auth_roles_permisos rp ON rp.id_rol = r.id AND rp.estado = TRUE
+               INNER JOIN auth_permisos p ON p.id = rp.id_permiso AND p.estado = TRUE
+               WHERE u.id = p_id_usuario_autoriza
+                 AND u.estado = TRUE
+                 AND p.nombre IN ('comprobantes.vender_envase', 'auth.todo')
+           )
+       )
+    THEN
+        RETURN json_build_object(
+            'error',
+            CASE
+                WHEN v_nombre_motivo = 'VENDIDO' AND v_id_comprobante_venta IS NOT NULL
+                    THEN 'No tienes permiso para vender el envase (cilindro). Solicita el permiso comercial "Vender envase".'
+                ELSE 'La baja debe ser autorizada por un administrador con permiso de aprobar bajas de cilindro'
+            END,
+            'registro',
+            NULL
+        );
+    END IF;
 
     v_nombre_estado_destino := CASE
         WHEN v_nombre_motivo = 'ROBO' THEN 'ROBO'

@@ -85,9 +85,15 @@ BEGIN
             e.observacion,
             e.id_usuario AS "idUsuario",
             u.nombre AS usuario,
-            e.fecha_hora AS "fechaHora"
+            e.fecha_hora AS "fechaHora",
+            e.observacion_original AS "observacionOriginal",
+            ue.nombre AS "usuarioEdicion",
+            e.fecha_edicion AS "fechaEdicion",
+            -- Los ajustes los redacta el sistema: no se editan (misma regla que fin_editar_caja_comentario).
+            e.tipo IN ('ABRIR', 'CERRAR', 'REABRIR') AS editable
         FROM fin_caja_sesion_evento e
         LEFT JOIN auth_usuarios u ON u.id = e.id_usuario
+        LEFT JOIN auth_usuarios ue ON ue.id = e.id_usuario_edicion
         WHERE e.id_sesion = p_id
     ) ev;
 

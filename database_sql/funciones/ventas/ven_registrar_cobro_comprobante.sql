@@ -24,6 +24,7 @@ DECLARE
     v_actualizados INTEGER := 0;
     v_medio_principal INTEGER;
     v_hubo_cambio_medio BOOLEAN := FALSE;
+    v_cambios TEXT;
 BEGIN
     SET TIME ZONE 'America/Lima';
 
@@ -75,6 +76,14 @@ BEGIN
             END IF;
 
             v_hubo_cambio_medio := TRUE;
+            v_cambios := CONCAT_WS(', ', v_cambios, (
+                SELECT CONCAT_WS(' → ',
+                    COALESCE(MAX(INITCAP(REPLACE(lo.nombre, '_', ' '))) FILTER (WHERE lo.id = v_linea.id_medio_pago), 'Sin medio'),
+                    MAX(INITCAP(REPLACE(lo.nombre, '_', ' '))) FILTER (WHERE lo.id = v_id_medio)
+                )
+                FROM gen_lista_opciones lo
+                WHERE lo.id IN (v_linea.id_medio_pago, v_id_medio)
+            ));
 
             -- Solo exige la caja abierta si entra o sale efectivo; entre medios sin efectivo
             -- (Yape, Plin, transferencia...) basta recalcular el arqueo si la caja está cerrada.
@@ -131,7 +140,8 @@ BEGIN
     IF v_hubo_cambio_medio THEN
         PERFORM fin_caja_refrescar_cerrada(
             v_fecha, v_id_sucursal, NULL,
-            'Cambio de medio de pago sin efectivo en el comprobante #' || p_id_comprobante,
+            'Se cambió el medio de pago de ' || ven_describir_comprobante(p_id_comprobante, FALSE)
+                || COALESCE(' · ' || v_cambios, ''),
             p_id_usuario
         );
     END IF;

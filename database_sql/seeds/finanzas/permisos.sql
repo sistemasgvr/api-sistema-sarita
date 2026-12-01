@@ -106,6 +106,11 @@ FROM
         TRUE
       ),
       (
+        'caja.editar_comentario',
+        'Editar comentarios de caja',
+        TRUE
+      ),
+      (
         'caja.libro_diario',
         'Ver libro diario operativo',
         TRUE

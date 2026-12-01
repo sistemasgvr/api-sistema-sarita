@@ -181,6 +181,7 @@ FROM
       ('Administrador', 'ventas.ver', TRUE),
       ('Administrador', 'comprobantes.listar', TRUE),
       ('Administrador', 'comprobantes.crear', TRUE),
+      ('Administrador', 'comprobantes.vender_envase', TRUE),
       (
         'Administrador',
         'comprobantes.consultar_cdr',

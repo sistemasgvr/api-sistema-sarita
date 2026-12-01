@@ -3,6 +3,7 @@ import { Type } from 'class-transformer';
 import {
   IsDateString,
   IsInt,
+  IsNotEmpty,
   IsNumber,
   IsOptional,
   IsPositive,
@@ -57,6 +58,14 @@ export class ActualizarFondoCajaDto extends AuditoriaDto {
   @IsString()
   @MaxLength(450)
   observacion?: string;
+}
+
+export class EditarCajaComentarioDto extends AuditoriaDto {
+  @ApiProperty({ example: 'Se entregó el efectivo al banco' })
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(500)
+  observacion!: string;
 }
 
 export class CerrarCajaDto extends AuditoriaDto {

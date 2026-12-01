@@ -188,7 +188,7 @@ BEGIN
     PERFORM com_refrescar_caja_compra(
         CASE WHEN v_mueve_fecha THEN NULL ELSE v_pago_antes END,
         v_pago_despues,
-        'Compra #' || p_id_comprobante || ' sin efectivo corregida con la caja cerrada',
+        'Se corrigió ' || com_describir_compra(p_id_comprobante),
         p_id_usuario_auditoria
     );
 

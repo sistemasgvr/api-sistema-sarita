@@ -270,7 +270,7 @@ BEGIN
 
     PERFORM com_refrescar_caja_compra(
         v_pago_caja, NULL,
-        'Compra #' || p_id_comprobante || ' sin efectivo anulada con la caja cerrada',
+        'Se anuló ' || com_describir_compra(p_id_comprobante),
         p_id_usuario_auditoria
     );
 

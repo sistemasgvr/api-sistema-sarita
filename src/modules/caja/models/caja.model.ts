@@ -13,6 +13,7 @@ import {
   CrearCajaDepositoDto,
   CrearCajaGastoDto,
   CrearCajaObservacionDto,
+  EditarCajaComentarioDto,
   FiltroCajaGastosDto,
   FiltroCajaSesionesDto,
   FiltroLibroDiarioDto,
@@ -38,6 +39,15 @@ export class CajaModel {
       id,
       dto.montoInicial,
       dto.observacion ?? null,
+      dto.idUsuarioAuditoria ?? null,
+    ]);
+  }
+
+  editarComentario(idSesion: number, idEvento: number, dto: EditarCajaComentarioDto) {
+    return this.db.callFunctionJson<AuthSingleResult>('fin_editar_caja_comentario', [
+      idSesion,
+      idEvento,
+      dto.observacion,
       dto.idUsuarioAuditoria ?? null,
     ]);
   }

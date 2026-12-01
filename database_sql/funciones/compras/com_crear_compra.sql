@@ -502,7 +502,7 @@ BEGIN
 
     PERFORM com_refrescar_caja_compra(
         NULL, com_pago_caja_compra(v_id_compra),
-        'Compra #' || v_id_compra || ' sin efectivo registrada con la caja cerrada',
+        'Se registró ' || com_describir_compra(v_id_compra),
         p_id_usuario_auditoria
     );
 
