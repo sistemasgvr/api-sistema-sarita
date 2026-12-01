@@ -61,6 +61,11 @@ BEGIN
                 fc.fecha_vencimiento
             ) AS estado_calculado,
             fc.observacion,
+            -- Auditoría de la cuenta
+            uc.nombre AS nombre_usuario_creacion,
+            fc.fecha_creacion,
+            um.nombre AS nombre_usuario_modificacion,
+            fc.fecha_modificacion,
             (
                 SELECT COALESCE(json_agg(
                     json_build_object(
@@ -93,15 +98,43 @@ BEGIN
                         'numeroOperacion', p.numero_operacion,
                         'referencia', p.referencia,
                         'observacion', p.observacion,
-                        'fechaCreacion', p.fecha_creacion
+                        'fechaCreacion', p.fecha_creacion,
+                        'usuarioRegistro', upc.nombre
                     )
                     ORDER BY p.fecha_pago DESC, p.id DESC
                 )
                 FROM fin_pago p
                 LEFT JOIN gen_lista_opciones mp ON mp.id = p.id_medio_pago
+                LEFT JOIN auth_usuarios upc ON upc.id = p.id_usuario_creacion
                 WHERE p.id_cuenta = fc.id AND p.estado = 1
-            ), '[]'::json) AS pagos
+            ), '[]'::json) AS pagos,
+            -- Pagos eliminados: quedan visibles para auditoría (quién y cuándo).
+            COALESCE((
+                SELECT json_agg(
+                    json_build_object(
+                        'id', p.id,
+                        'fechaPago', p.fecha_pago,
+                        'monto', p.monto,
+                        'medioPago', mp.nombre,
+                        'numeroOperacion', p.numero_operacion,
+                        'referencia', p.referencia,
+                        'observacion', p.observacion,
+                        'fechaCreacion', p.fecha_creacion,
+                        'usuarioRegistro', upc.nombre,
+                        'fechaEliminacion', p.fecha_modificacion,
+                        'usuarioEliminacion', upm.nombre
+                    )
+                    ORDER BY p.fecha_modificacion DESC, p.id DESC
+                )
+                FROM fin_pago p
+                LEFT JOIN gen_lista_opciones mp ON mp.id = p.id_medio_pago
+                LEFT JOIN auth_usuarios upc ON upc.id = p.id_usuario_creacion
+                LEFT JOIN auth_usuarios upm ON upm.id = p.id_usuario_modificacion
+                WHERE p.id_cuenta = fc.id AND p.estado = 0
+            ), '[]'::json) AS pagos_eliminados
         FROM fin_cuenta fc
+        LEFT JOIN auth_usuarios uc ON uc.id = fc.id_usuario_creacion
+        LEFT JOIN auth_usuarios um ON um.id = fc.id_usuario_modificacion
         JOIN gen_lista_opciones tcu ON tcu.id = fc.id_tipo_cuenta
         LEFT JOIN cli_clientes ter ON ter.id = fc.id_tercero
         LEFT JOIN gen_lista_opciones ban ON ban.id = fc.id_banco
