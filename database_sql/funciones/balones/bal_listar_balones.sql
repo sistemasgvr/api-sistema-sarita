@@ -416,15 +416,12 @@ BEGIN
     SELECT
         COUNT(*),
         json_build_object(
-            -- DEVUELTO no es parte del inventario vigente del KPI. Si se filtra
-            -- explícitamente por estado, el resumen respeta ese filtro.
-            'total', COUNT(*) FILTER (
-                WHERE p_id_estado_balon IS NOT NULL
-                   OR eb.nombre IS DISTINCT FROM 'DEVUELTO'
-            ),
+            -- Misma regla que el Excel (bal_reporte_balones_propietario): no cuenta bajas
+            -- ni robos. Si se filtra por estado o solo bajas, respeta ese filtro.
+            'total', COUNT(*) FILTER (WHERE (p_id_estado_balon IS NOT NULL OR p_solo_bajas IS TRUE OR COALESCE(eb.nombre, '') NOT IN ('DADO_DE_BAJA', 'ROBO'))),
             'en_almacen', COUNT(*) FILTER (WHERE eb.nombre = 'DISPONIBLE'),
-            'empresa', COUNT(*) FILTER (WHERE prop.nombre = 'EMPRESA'),
-            'planta', COUNT(*) FILTER (WHERE prop.nombre = 'PLANTA')
+            'empresa', COUNT(*) FILTER (WHERE prop.nombre = 'EMPRESA' AND (p_id_estado_balon IS NOT NULL OR p_solo_bajas IS TRUE OR COALESCE(eb.nombre, '') NOT IN ('DADO_DE_BAJA', 'ROBO'))),
+            'planta', COUNT(*) FILTER (WHERE prop.nombre = 'PLANTA' AND (p_id_estado_balon IS NOT NULL OR p_solo_bajas IS TRUE OR COALESCE(eb.nombre, '') NOT IN ('DADO_DE_BAJA', 'ROBO')))
         )
     INTO v_total, v_resumen
     FROM bal_balon b
