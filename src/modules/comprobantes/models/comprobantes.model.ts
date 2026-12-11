@@ -535,7 +535,11 @@ export class ComprobantesModel {
    */
   confirmarEntregaMostrador(id: number, idUsuarioAuditoria?: number) {
     return this.db.callFunctionJson<
-      AuthSingleResult<{ id: number; balones_actualizados: number }>
+      AuthSingleResult<{
+        id: number;
+        balones_actualizados: number;
+        bajas_aprobadas: number;
+      }>
     >('ven_confirmar_entrega_mostrador', [id, idUsuarioAuditoria ?? null]);
   }
 

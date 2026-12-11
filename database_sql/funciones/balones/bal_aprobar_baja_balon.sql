@@ -5,10 +5,18 @@ DROP FUNCTION IF EXISTS public.bal_aprobar_baja_balon (
   p_id_usuario_auditoria integer
 );
 
+DROP FUNCTION IF EXISTS public.bal_aprobar_baja_balon (
+  p_id_baja integer,
+  p_id_usuario_autoriza integer,
+  p_id_usuario_auditoria integer,
+  p_omitir_permiso boolean
+);
+
 CREATE OR REPLACE FUNCTION public.bal_aprobar_baja_balon (
   p_id_baja integer,
   p_id_usuario_autoriza integer,
-  p_id_usuario_auditoria integer DEFAULT NULL::integer
+  p_id_usuario_auditoria integer DEFAULT NULL::integer,
+  p_omitir_permiso boolean DEFAULT FALSE
 ) RETURNS json LANGUAGE plpgsql AS $function$
 DECLARE
     v_id_balon INTEGER;
@@ -31,7 +39,9 @@ DECLARE
 BEGIN
     SET TIME ZONE 'America/Lima';
 
-    IF p_id_usuario_autoriza IS NULL THEN
+    -- En las aprobaciones internas (entrega de la venta) el autorizador puede
+    -- faltar en datos antiguos; la venta ya fue autorizada al emitirse.
+    IF p_id_usuario_autoriza IS NULL AND NOT COALESCE(p_omitir_permiso, FALSE) THEN
         RETURN json_build_object('error', 'Debe indicar el administrador autorizador', 'registro', NULL);
     END IF;
 
@@ -69,6 +79,15 @@ BEGIN
         RETURN json_build_object('error', 'El balón indicado no existe o está inactivo', 'registro', NULL);
     END IF;
 
+    -- Cuando la baja se aprueba al entregar (mostrador o reparto), el cilindro ya
+    -- salió del almacén y id_almacen es NULL. La salida de kardex de la venta se
+    -- registra contra el almacén del comprobante que lo vendió.
+    IF v_id_almacen IS NULL AND v_id_comprobante_venta IS NOT NULL THEN
+        SELECT c.id_almacen INTO v_id_almacen
+        FROM ven_comprobante c
+        WHERE c.id = v_id_comprobante_venta AND c.estado = 1;
+    END IF;
+
     SELECT lo.nombre
     INTO v_nombre_motivo
     FROM gen_lista_opciones lo
@@ -77,11 +96,30 @@ BEGIN
       AND l.nombre = 'MotivoBajaBalon'
       AND lo.estado = 1;
 
+    -- Las bajas comerciales generadas por una venta se aprueban al entregar
+    -- (mostrador o reparto) con p_omitir_permiso. Aprobarlas a mano antes de la
+    -- entrega dejaría el cilindro DADO_DE_BAJA y bloquearía el reparto.
+    IF NOT COALESCE(p_omitir_permiso, FALSE)
+       AND v_nombre_motivo = 'VENDIDO'
+       AND v_id_comprobante_venta IS NOT NULL
+    THEN
+        RETURN json_build_object(
+            'error',
+            'La baja por venta de cilindro se aprueba automáticamente al confirmar la entrega (mostrador o reparto). No requiere aprobación manual.',
+            'registro',
+            NULL
+        );
+    END IF;
+
     -- Autorización:
     --  * Operativa: administrador con 'bajas_balon.aprobar' (cualquier motivo).
     --  * Comercial: baja por VENTA ligada a un comprobante, con 'comprobantes.vender_envase'
     --    (permiso comercial, sin exigir rol Administrador).
-    IF NOT auth_usuario_es_admin_con_permiso(p_id_usuario_autoriza, 'bajas_balon.aprobar')
+    --  * Entrega: los flujos internos (confirmar mostrador / culminar reparto) aprueban
+    --    la baja comercial con p_omitir_permiso = TRUE, porque la venta ya fue autorizada
+    --    al emitirse y el usuario que entrega no necesariamente tiene permisos de baja.
+    IF NOT COALESCE(p_omitir_permiso, FALSE)
+       AND NOT auth_usuario_es_admin_con_permiso(p_id_usuario_autoriza, 'bajas_balon.aprobar')
        AND NOT (
            v_nombre_motivo = 'VENDIDO'
            AND v_id_comprobante_venta IS NOT NULL

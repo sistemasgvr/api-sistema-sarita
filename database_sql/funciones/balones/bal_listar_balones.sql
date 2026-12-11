@@ -416,11 +416,19 @@ BEGIN
     SELECT
         COUNT(*),
         json_build_object(
-            'total', COUNT(*),
-            'en_almacen', COUNT(*) FILTER (WHERE eb.nombre = 'DISPONIBLE')
+            -- DEVUELTO no es parte del inventario vigente del KPI. Si se filtra
+            -- explícitamente por estado, el resumen respeta ese filtro.
+            'total', COUNT(*) FILTER (
+                WHERE p_id_estado_balon IS NOT NULL
+                   OR eb.nombre IS DISTINCT FROM 'DEVUELTO'
+            ),
+            'en_almacen', COUNT(*) FILTER (WHERE eb.nombre = 'DISPONIBLE'),
+            'empresa', COUNT(*) FILTER (WHERE prop.nombre = 'EMPRESA'),
+            'planta', COUNT(*) FILTER (WHERE prop.nombre = 'PLANTA')
         )
     INTO v_total, v_resumen
     FROM bal_balon b
+    LEFT JOIN gen_lista_opciones prop ON b.id_propietario = prop.id
     LEFT JOIN bal_tipo_balon tb ON b.id_tipo_balon = tb.id
     LEFT JOIN pro_producto pg ON b.id_producto_gas = pg.id
     LEFT JOIN gen_almacen a ON b.id_almacen = a.id

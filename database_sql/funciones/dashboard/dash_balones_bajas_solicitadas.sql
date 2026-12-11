@@ -28,7 +28,20 @@ BEGIN
   LEFT JOIN gen_lista_opciones mb ON mb.id = bb.id_motivo_baja
   LEFT JOIN auth_usuarios us ON us.id = bb.id_usuario_solicita
   WHERE bb.estado = 1
-    AND bb.estado_aprobacion = 'PENDIENTE';
+    AND bb.estado_aprobacion = 'PENDIENTE'
+    -- La baja comercial de una venta POS se aprueba al entregar; no es una
+    -- solicitud operativa pendiente de gestión.
+    AND NOT (
+      bb.id_comprobante_venta IS NOT NULL
+      AND EXISTS (
+        SELECT 1
+        FROM gen_lista_opciones mbo
+        INNER JOIN gen_lista lmo ON lmo.id = mbo.id_lista
+        WHERE mbo.id = bb.id_motivo_baja
+          AND lmo.nombre = 'MotivoBajaBalon'
+          AND mbo.nombre = 'VENDIDO'
+      )
+    );
 
   RETURN v_result;
 END;

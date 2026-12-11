@@ -1,4 +1,6 @@
--- Aplica los efectos de una venta POS: préstamos, alquileres, bajas, recargas y garantías
+-- Aplica los efectos de una venta POS: préstamos, alquileres, bajas, recargas y garantías.
+-- Las bajas por venta de cilindro quedan PENDIENTES: se aprueban recién cuando la
+-- venta se entrega (mostrador o culminación del reparto), no al emitir el comprobante.
 DROP FUNCTION IF EXISTS public.ven_aplicar_efectos_pos (
   p_id_comprobante integer,
   p_efectos json,
@@ -19,7 +21,6 @@ DECLARE
     v_result JSON;
     v_id_prestamo INTEGER;
     v_id_alquiler INTEGER;
-    v_id_baja INTEGER;
     v_garantia JSON;
     v_periodo JSON;
     v_id_producto INTEGER;
@@ -382,16 +383,6 @@ BEGIN
             p_id_usuario
         );
         PERFORM ven_raise_si_error(v_result);
-        v_id_baja := (v_result->'registro'->>'id')::INTEGER;
-
-        IF COALESCE((v_item->>'aprobar')::BOOLEAN, FALSE) AND v_id_baja IS NOT NULL THEN
-            v_result := bal_aprobar_baja_balon(
-                v_id_baja,
-                p_id_usuario,
-                p_id_usuario
-            );
-            PERFORM ven_raise_si_error(v_result);
-        END IF;
     END LOOP;
 END;
 $function$;

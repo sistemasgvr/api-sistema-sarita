@@ -81,6 +81,8 @@ DECLARE
     v_prop_nombre VARCHAR;
     v_id_planta INTEGER;
     v_id_cliente_propietario INTEGER;
+    v_prop_nombre_anterior VARCHAR;
+    v_liberar_ubicacion BOOLEAN := FALSE;
 BEGIN
     SET TIME ZONE 'America/Lima';
 
@@ -138,6 +140,23 @@ BEGIN
     SELECT UPPER(glo.nombre) INTO v_prop_nombre
     FROM gen_lista_opciones glo
     WHERE glo.id = v_id_propietario;
+
+    SELECT UPPER(glo.nombre) INTO v_prop_nombre_anterior
+    FROM bal_balon b
+    LEFT JOIN gen_lista_opciones glo ON glo.id = b.id_propietario
+    WHERE b.id = p_id AND b.estado = 1;
+
+    -- Liberación del propietario (ficha del cilindro): el envase era de un cliente,
+    -- pasa a otro propietario y queda en un almacén nuestro. Ese cliente ya no lo
+    -- tiene, así que también se borra la ubicación en cliente. Solo cuando el
+    -- propietario se envía explícitamente (los procesos automáticos no lo envían).
+    IF p_id_propietario IS NOT NULL
+       AND COALESCE(v_prop_nombre_anterior, '') IN ('CLIENTE', 'GARANTIA_CLIENTE')
+       AND COALESCE(v_prop_nombre, '') NOT IN ('CLIENTE', 'GARANTIA_CLIENTE')
+       AND COALESCE(p_id_almacen, (SELECT id_almacen FROM bal_balon WHERE id = p_id)) IS NOT NULL
+    THEN
+        v_liberar_ubicacion := TRUE;
+    END IF;
 
     IF v_prop_nombre = 'PLANTA' THEN
         SELECT COALESCE(p_id_planta, b.id_planta)
@@ -285,7 +304,10 @@ BEGIN
         pagina_libro = COALESCE(p_pagina_libro, pagina_libro),
         fecha_registro = COALESCE(p_fecha_registro, fecha_registro),
         id_almacen = COALESCE(p_id_almacen, id_almacen),
-        id_cliente_ubicacion = COALESCE(p_id_cliente_ubicacion, id_cliente_ubicacion),
+        id_cliente_ubicacion = CASE
+            WHEN v_liberar_ubicacion THEN NULL
+            ELSE COALESCE(p_id_cliente_ubicacion, id_cliente_ubicacion)
+        END,
         id_propietario = COALESCE(p_id_propietario, id_propietario),
         id_cliente_propietario = v_id_cliente_propietario,
         id_referencia = COALESCE(p_id_referencia, id_referencia),

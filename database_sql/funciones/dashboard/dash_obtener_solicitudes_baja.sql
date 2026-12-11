@@ -27,9 +27,22 @@ BEGIN
       AND (v_id_pendiente_cliente IS NULL OR id_estado_aprobacion = v_id_pendiente_cliente);
 
     SELECT COUNT(*) INTO v_total_balones_pendientes
-    FROM bal_baja_balon
-    WHERE estado = 1 
-      AND UPPER(estado_aprobacion) = 'PENDIENTE';
+    FROM bal_baja_balon bb
+    WHERE bb.estado = 1 
+      AND UPPER(bb.estado_aprobacion) = 'PENDIENTE'
+      -- La baja comercial de una venta POS se aprueba al entregar; no es una
+      -- solicitud operativa pendiente de gestión.
+      AND NOT (
+        bb.id_comprobante_venta IS NOT NULL
+        AND EXISTS (
+          SELECT 1
+          FROM gen_lista_opciones mbo
+          INNER JOIN gen_lista lmo ON lmo.id = mbo.id_lista
+          WHERE mbo.id = bb.id_motivo_baja
+            AND lmo.nombre = 'MotivoBajaBalon'
+            AND mbo.nombre = 'VENDIDO'
+        )
+      );
 
     v_total_general := v_total_clientes_pendientes + v_total_balones_pendientes;
 
@@ -52,6 +65,19 @@ BEGIN
         LEFT JOIN auth_usuarios u ON bb.id_usuario_solicita = u.id
         WHERE bb.estado = 1
           AND UPPER(bb.estado_aprobacion) = 'PENDIENTE'
+          -- La baja comercial de una venta POS se aprueba al entregar; no se
+          -- lista como solicitud pendiente de aprobación manual.
+          AND NOT (
+            bb.id_comprobante_venta IS NOT NULL
+            AND EXISTS (
+              SELECT 1
+              FROM gen_lista_opciones mbo
+              INNER JOIN gen_lista lmo ON lmo.id = mbo.id_lista
+              WHERE mbo.id = bb.id_motivo_baja
+                AND lmo.nombre = 'MotivoBajaBalon'
+                AND mbo.nombre = 'VENDIDO'
+            )
+          )
         ORDER BY bb.fecha_creacion DESC
         LIMIT p_limite
         OFFSET p_offset

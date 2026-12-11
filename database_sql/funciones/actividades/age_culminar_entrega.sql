@@ -23,10 +23,15 @@ DECLARE
     v_id_trabajador_sesion INTEGER;
     v_id_disponible  INTEGER;
     v_es_traslado    BOOLEAN;
+    v_id_venta       INTEGER;
+    v_id_baja        INTEGER;
+    v_bajas_aprobadas INTEGER := 0;
+    v_result         JSON;
 BEGIN
     SET TIME ZONE 'America/Lima';
 
     SELECT a.id, a.id_cliente, a.id_trabajador_responsable, a.id_usuario_responsable,
+           a.id_comprobante, ds.id_venta,
            UPPER(TRIM(lo.nombre)) AS nombre_estado,
            ds.id_almacen_destino,
            UPPER(TRIM(tor.nombre)) AS tipo_orden
@@ -40,6 +45,9 @@ BEGIN
     -- Un traslado no termina en un cliente: el cilindro llega DISPONIBLE al
     -- almacén destino, que es donde el kardex ya lo dejó al generar la OS.
     v_es_traslado := COALESCE(v_act.tipo_orden, '') = 'TRASLADO';
+
+    -- La venta puede venir directo en la actividad o a través de la orden de salida.
+    v_id_venta := COALESCE(v_act.id_comprobante, v_act.id_venta);
 
     IF v_act.id IS NULL THEN
         RETURN json_build_object('error', 'La actividad no existe o esta anulada', 'registro', NULL);
@@ -206,6 +214,38 @@ BEGIN
             'No se actualizaron todos los cilindros a % (se esperaban %, se actualizaron %)',
             CASE WHEN v_es_traslado THEN 'DISPONIBLE' ELSE 'EN_PODER_CLIENTE' END,
             v_cilindros_esp, v_cilindros_upd;
+    END IF;
+
+    -- La venta deja la baja comercial del cilindro PENDIENTE. Al completar la
+    -- entrega se aprueba: el cilindro queda DADO_DE_BAJA y se registra su salida
+    -- de kardex por venta. p_omitir_permiso porque el repartidor no tiene por qué
+    -- contar con permisos de baja; la venta ya fue autorizada al emitirse.
+    IF NOT v_es_traslado AND v_id_venta IS NOT NULL THEN
+        FOR v_id_baja IN
+            SELECT bb.id
+            FROM bal_baja_balon bb
+            INNER JOIN gen_lista_opciones mb ON mb.id = bb.id_motivo_baja
+            INNER JOIN gen_lista lm ON lm.id = mb.id_lista
+            WHERE bb.estado = 1
+              AND bb.estado_aprobacion = 'PENDIENTE'
+              AND bb.id_comprobante_venta = v_id_venta
+              AND lm.nombre = 'MotivoBajaBalon'
+              AND mb.nombre = 'VENDIDO'
+            ORDER BY bb.id
+        LOOP
+            v_result := bal_aprobar_baja_balon(
+                v_id_baja,
+                p_id_usuario_auditoria,
+                p_id_usuario_auditoria,
+                TRUE
+            );
+
+            IF v_result->>'error' IS NOT NULL THEN
+                RAISE EXCEPTION '%', v_result->>'error';
+            END IF;
+
+            v_bajas_aprobadas := v_bajas_aprobadas + 1;
+        END LOOP;
     END IF;
 
     UPDATE age_actividad

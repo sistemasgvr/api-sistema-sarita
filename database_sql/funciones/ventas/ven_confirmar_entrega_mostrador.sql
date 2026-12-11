@@ -10,10 +10,17 @@ DECLARE
     v_id_pend_envio INTEGER;
     v_id_en_poder INTEGER;
     v_actualizados INTEGER := 0;
+    v_id_usuario_aprobacion INTEGER;
+    v_id_baja INTEGER;
+    v_id_usuario_solicita INTEGER;
+    v_bajas_aprobadas INTEGER := 0;
+    v_result JSON;
 BEGIN
     SET TIME ZONE 'America/Lima';
 
-    SELECT c.id_cliente INTO v_id_cliente
+    SELECT c.id_cliente,
+           COALESCE(c.id_usuario_creacion, c.id_usuario_modificacion)
+    INTO v_id_cliente, v_id_usuario_aprobacion
     FROM ven_comprobante c
     WHERE c.id = p_id_comprobante AND c.estado = 1;
 
@@ -71,11 +78,44 @@ BEGIN
 
     GET DIAGNOSTICS v_actualizados = ROW_COUNT;
 
+    -- La venta dejó la baja comercial del cilindro PENDIENTE. Recién ahora que el
+    -- cliente se lo lleva se aprueba: pasa a DADO_DE_BAJA y se registra su salida
+    -- de kardex por venta. p_omitir_permiso evita exigir permisos de baja al
+    -- usuario de mostrador, ya que la venta fue autorizada al emitirse.
+    v_id_usuario_aprobacion := COALESCE(p_id_usuario, v_id_usuario_aprobacion);
+
+    FOR v_id_baja, v_id_usuario_solicita IN
+        SELECT bb.id, bb.id_usuario_solicita
+        FROM bal_baja_balon bb
+        INNER JOIN gen_lista_opciones mb ON mb.id = bb.id_motivo_baja
+        INNER JOIN gen_lista lm ON lm.id = mb.id_lista
+        WHERE bb.estado = 1
+          AND bb.estado_aprobacion = 'PENDIENTE'
+          AND bb.id_comprobante_venta = p_id_comprobante
+          AND lm.nombre = 'MotivoBajaBalon'
+          AND mb.nombre = 'VENDIDO'
+        ORDER BY bb.id
+    LOOP
+        v_result := bal_aprobar_baja_balon(
+            v_id_baja,
+            COALESCE(v_id_usuario_aprobacion, v_id_usuario_solicita),
+            p_id_usuario,
+            TRUE
+        );
+
+        IF v_result->>'error' IS NOT NULL THEN
+            RETURN json_build_object('error', v_result->>'error', 'registro', NULL);
+        END IF;
+
+        v_bajas_aprobadas := v_bajas_aprobadas + 1;
+    END LOOP;
+
     RETURN json_build_object(
         'error', NULL,
         'registro', json_build_object(
             'id', p_id_comprobante,
-            'balones_actualizados', v_actualizados
+            'balones_actualizados', v_actualizados,
+            'bajas_aprobadas', v_bajas_aprobadas
         )
     );
 END;

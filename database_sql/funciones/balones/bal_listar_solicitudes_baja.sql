@@ -30,6 +30,20 @@ BEGIN
     LEFT JOIN auth_usuarios us ON bb.id_usuario_solicita = us.id
     WHERE bb.estado = 1
       AND (v_estado IS NULL OR bb.estado_aprobacion = v_estado)
+      -- Las bajas comerciales de una venta POS nacen PENDIENTES y las aprueba el
+      -- flujo de entrega (mostrador/reparto); no se gestionan desde esta bandeja.
+      AND NOT (
+          bb.estado_aprobacion = 'PENDIENTE'
+          AND bb.id_comprobante_venta IS NOT NULL
+          AND EXISTS (
+              SELECT 1
+              FROM gen_lista_opciones mbo
+              INNER JOIN gen_lista lmo ON lmo.id = mbo.id_lista
+              WHERE mbo.id = bb.id_motivo_baja
+                AND lmo.nombre = 'MotivoBajaBalon'
+                AND mbo.nombre = 'VENDIDO'
+          )
+      )
       AND (
           p_busqueda = ''
           OR gen_texto_coincide(b.codigo_balon, p_busqueda)
@@ -66,6 +80,20 @@ BEGIN
         LEFT JOIN auth_usuarios us ON bb.id_usuario_solicita = us.id
         WHERE bb.estado = 1
           AND (v_estado IS NULL OR bb.estado_aprobacion = v_estado)
+          -- Las bajas comerciales de una venta POS nacen PENDIENTES y las aprueba el
+          -- flujo de entrega (mostrador/reparto); no se gestionan desde esta bandeja.
+          AND NOT (
+              bb.estado_aprobacion = 'PENDIENTE'
+              AND bb.id_comprobante_venta IS NOT NULL
+              AND EXISTS (
+                  SELECT 1
+                  FROM gen_lista_opciones mbo
+                  INNER JOIN gen_lista lmo ON lmo.id = mbo.id_lista
+                  WHERE mbo.id = bb.id_motivo_baja
+                    AND lmo.nombre = 'MotivoBajaBalon'
+                    AND mbo.nombre = 'VENDIDO'
+              )
+          )
           AND (
               p_busqueda = ''
               OR gen_texto_coincide(b.codigo_balon, p_busqueda)

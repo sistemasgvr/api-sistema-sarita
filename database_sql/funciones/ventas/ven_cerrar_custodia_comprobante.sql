@@ -22,6 +22,7 @@ DECLARE
     v_balon RECORD;
     v_balones_no_entregados INTEGER[];
     v_gas RECORD;
+    v_baja RECORD;
 BEGIN
     SET TIME ZONE 'America/Lima';
 
@@ -50,6 +51,45 @@ BEGIN
         ELSE
             format('Retorno por anulación del comprobante %s', COALESCE(v_ref_origen, '#' || p_id_comprobante))
     END, 300);
+
+    -- La venta deja la baja comercial del cilindro PENDIENTE hasta la entrega.
+    -- Si el comprobante se anula antes de entregarse, esa solicitud ya no debe
+    -- seguir bloqueando al cilindro para una venta futura: se rechaza.
+    FOR v_baja IN
+        SELECT bb.id, bb.id_balon, bb.id_motivo_baja, b.id_estado_balon
+        FROM bal_baja_balon bb
+        INNER JOIN gen_lista_opciones mb ON mb.id = bb.id_motivo_baja
+        INNER JOIN gen_lista lm ON lm.id = mb.id_lista
+        LEFT JOIN bal_balon b ON b.id = bb.id_balon
+        WHERE bb.estado = 1
+          AND bb.estado_aprobacion = 'PENDIENTE'
+          AND bb.id_comprobante_venta = p_id_comprobante
+          AND lm.nombre = 'MotivoBajaBalon'
+          AND mb.nombre = 'VENDIDO'
+    LOOP
+        UPDATE bal_baja_balon
+        SET estado_aprobacion = 'RECHAZADA',
+            estado = 0,
+            observacion = COALESCE(
+                NULLIF(TRIM(observacion), ''),
+                'Baja comercial anulada con el comprobante'
+            ),
+            id_usuario_modificacion = p_id_usuario,
+            fecha_modificacion = NOW()
+        WHERE id = v_baja.id;
+
+        PERFORM bal_registrar_estado_historial(
+            v_baja.id_balon,
+            'BAJA_RECHAZADA',
+            v_baja.id,
+            v_baja.id_motivo_baja,
+            v_baja.id_estado_balon,
+            v_baja.id_estado_balon,
+            'Baja comercial anulada con el comprobante',
+            p_id_usuario,
+            NOW()
+        );
+    END LOOP;
 
     -- Cilindros del comprobante que todavía no se entregaron al cliente
     -- (orden de salida pendiente o en camino). Vuelven al almacén con el gas

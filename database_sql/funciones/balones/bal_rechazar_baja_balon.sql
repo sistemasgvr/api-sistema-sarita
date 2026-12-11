@@ -18,6 +18,8 @@ DECLARE
     v_id_estado_actual INTEGER;
     v_observacion VARCHAR;
     v_id_usuario INTEGER;
+    v_id_comprobante_venta INTEGER;
+    v_nombre_motivo VARCHAR;
 BEGIN
     SET TIME ZONE 'America/Lima';
 
@@ -36,8 +38,8 @@ BEGIN
         );
     END IF;
 
-    SELECT bb.id_balon, bb.id_motivo_baja, b.id_estado_balon
-    INTO v_id_balon, v_id_motivo_baja, v_id_estado_actual
+    SELECT bb.id_balon, bb.id_motivo_baja, bb.id_comprobante_venta, b.id_estado_balon
+    INTO v_id_balon, v_id_motivo_baja, v_id_comprobante_venta, v_id_estado_actual
     FROM bal_baja_balon bb
     INNER JOIN bal_balon b ON b.id = bb.id_balon
     WHERE bb.id = p_id_baja
@@ -46,6 +48,27 @@ BEGIN
 
     IF v_id_balon IS NULL THEN
         RETURN json_build_object('error', 'La solicitud de baja no existe o ya fue procesada', 'registro', NULL);
+    END IF;
+
+    -- La baja comercial de una venta la cierra el flujo de entrega o la
+    -- anulación del comprobante; rechazarla aquí dejaría la venta sin baja.
+    IF v_id_comprobante_venta IS NOT NULL THEN
+        SELECT lo.nombre
+        INTO v_nombre_motivo
+        FROM gen_lista_opciones lo
+        INNER JOIN gen_lista l ON lo.id_lista = l.id
+        WHERE lo.id = v_id_motivo_baja
+          AND l.nombre = 'MotivoBajaBalon'
+          AND lo.estado = 1;
+
+        IF v_nombre_motivo = 'VENDIDO' THEN
+            RETURN json_build_object(
+                'error',
+                'La baja por venta de cilindro la gestiona la entrega de la venta o la anulación del comprobante.',
+                'registro',
+                NULL
+            );
+        END IF;
     END IF;
 
     v_id_usuario := COALESCE(p_id_usuario_auditoria, p_id_usuario_autoriza);

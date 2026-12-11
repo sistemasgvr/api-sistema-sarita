@@ -64,6 +64,13 @@ BEGIN
         LEFT JOIN ven_comprobante vc ON vc.id = c.id_comprobante_venta
         LEFT JOIN com_comprobante_compra cc ON cc.id = c.id_comprobante_compra
         WHERE p.estado = 1
+          -- Distintas cuotas del mismo plan comparten comprobante y tercero.
+          -- No deben marcarse como duplicadas entre sí; sí se valida la misma cuota.
+          AND (
+              v_cuenta.id_cuenta_padre IS NULL
+              OR c.id_cuenta_padre IS DISTINCT FROM v_cuenta.id_cuenta_padre
+              OR c.id = v_cuenta.id
+          )
           AND c.estado = 1
           AND (
             (v_id_tercero IS NOT NULL AND c.id_tercero = v_id_tercero)
@@ -104,6 +111,11 @@ BEGIN
     FROM fin_pago p
     JOIN fin_cuenta c ON c.id = p.id_cuenta
     WHERE p.estado = 1
+      AND (
+          v_cuenta.id_cuenta_padre IS NULL
+          OR c.id_cuenta_padre IS DISTINCT FROM v_cuenta.id_cuenta_padre
+          OR c.id = v_cuenta.id
+      )
       AND p.fecha_pago = p_fecha_pago
       AND ABS(p.monto - p_monto) < 0.0001
       AND (
@@ -137,6 +149,11 @@ BEGIN
     FROM fin_pago p
     JOIN fin_cuenta c ON c.id = p.id_cuenta
     WHERE p.estado = 1
+      AND (
+          v_cuenta.id_cuenta_padre IS NULL
+          OR c.id_cuenta_padre IS DISTINCT FROM v_cuenta.id_cuenta_padre
+          OR c.id = v_cuenta.id
+      )
       AND ABS(p.monto - p_monto) < 0.0001
       AND p.fecha_pago BETWEEN (p_fecha_pago - COALESCE(p_dias_ventana, 7))
                           AND (p_fecha_pago + COALESCE(p_dias_ventana, 7))
