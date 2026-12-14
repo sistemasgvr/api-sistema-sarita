@@ -45,25 +45,22 @@ export class DashboardLogic {
   }
 
   async kpiBalones(diasAlerta = 30, idCliente?: number | null) {
-    const [
-      totalBalones,
-      enAlmacen,
-      prestados,
-      mantenimiento,
-      phPorVencer,
-    ] = await Promise.all([
-      this.dashboardModel.totalBalones(idCliente),
-      this.dashboardModel.balonesEnAlmacen(idCliente),
-      this.dashboardModel.balonesPrestados(idCliente),
-      this.dashboardModel.balonesMantenimiento(idCliente),
-      this.dashboardModel.balonesPhPorVencer(diasAlerta, idCliente),
-    ]);
+    const [totalBalones, enAlmacen, prestados, mantenimiento, phPorVencer] =
+      await Promise.all([
+        this.dashboardModel.totalBalones(idCliente),
+        this.dashboardModel.balonesEnAlmacen(idCliente),
+        this.dashboardModel.balonesPrestados(idCliente),
+        this.dashboardModel.balonesMantenimiento(idCliente),
+        this.dashboardModel.balonesPhPorVencer(diasAlerta, idCliente),
+      ]);
 
     // Balance de envases en campo = préstamos activos (el cilindro nunca se
     // alquila; el alquiler es solo del regulador).
     const grupoPrestados = (prestados ?? {}) as BalonesGrupo;
     const enCampo = grupoPrestados.cantidad ?? 0;
-    const retrasoCritico = (grupoPrestados.detalle ?? []).filter(esRetrasoCritico).length;
+    const retrasoCritico = (grupoPrestados.detalle ?? []).filter(
+      esRetrasoCritico,
+    ).length;
 
     return {
       totalBalones,
@@ -79,14 +76,21 @@ export class DashboardLogic {
   }
 
   async kpiVentas(params: VentasNetasParams = {}) {
-    const totalVentasNetas = await this.dashboardModel.ventasNetas({
+    const rango = {
       fechaDesde: params.fechaDesde ?? null,
       fechaHasta: params.fechaHasta ?? null,
       idCliente: params.idCliente ?? null,
-    });
+    };
+    // dash_ventas_netas ya resta las devoluciones; se informan aparte para la tarjeta.
+    const [totalVentasNetas, devoluciones] = await Promise.all([
+      this.dashboardModel.ventasNetas(rango),
+      this.dashboardModel.devoluciones(rango),
+    ]);
 
     return {
       totalVentasNetas,
+      totalDevoluciones: Number(devoluciones?.total ?? 0),
+      cantidadDevoluciones: Number(devoluciones?.cantidad ?? 0),
     };
   }
 

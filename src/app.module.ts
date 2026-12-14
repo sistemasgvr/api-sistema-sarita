@@ -54,6 +54,7 @@ import { PrestamosDetalleModule } from './modules/prestamos-detalle/prestamos-de
 import { RutasPueblosModule } from './modules/rutas-pueblos/rutas-pueblos.module';
 import { AlquileresBalonModule } from './modules/alquileres-balon/alquileres-balon.module';
 import { MantenimientosBalonModule } from './modules/mantenimientos-balon/mantenimientos-balon.module';
+import { DevolucionesModule } from './modules/devoluciones/devoluciones.module';
 import { GarantiasModule } from './modules/garantias/garantias.module';
 import { FacturacionApisperuModule } from './integrations/facturacion-apisperu/facturacion-apisperu.module';
 import { FacturacionElectronicaModule } from './modules/facturacion-electronica/facturacion-electronica.module';
@@ -129,6 +130,7 @@ import { CajaModule } from './modules/caja/caja.module';
     RutasPueblosModule,
     AlquileresBalonModule,
     MantenimientosBalonModule,
+    DevolucionesModule,
     GarantiasModule,
     BalonesModule,
     FacturacionApisperuModule,

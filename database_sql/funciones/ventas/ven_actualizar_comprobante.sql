@@ -199,6 +199,14 @@ BEGIN
         );
     END IF;
 
+    -- [devoluciones] Con devoluciones vigentes no se edita: primero se anulan.
+    IF ven_devoluciones_vigentes(p_id) IS NOT NULL THEN
+        RETURN json_build_object('error',
+            format('La venta tiene devoluciones vigentes (%s): anúlalas antes de editarla', ven_devoluciones_vigentes(p_id)),
+            'registro', NULL);
+    END IF;
+    -- [/devoluciones]
+
     IF v_codigo_tipo IN ('NV', 'VSD') AND EXISTS (
         SELECT 1
         FROM ven_comprobante

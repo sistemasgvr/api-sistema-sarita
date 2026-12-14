@@ -365,6 +365,14 @@ BEGIN
                 );
             END IF;
 
+            -- [devoluciones] La boleta saldría por la venta completa: primero se anulan las devoluciones.
+            IF ven_devoluciones_vigentes(p_id_comprobante_origen) IS NOT NULL THEN
+                RETURN json_build_object('error',
+                    format('La venta sin documento tiene devoluciones vigentes (%s): anúlalas antes de convertirla', ven_devoluciones_vigentes(p_id_comprobante_origen)),
+                    'registro', NULL);
+            END IF;
+            -- [/devoluciones]
+
             IF p_id_condicion_pago IS NULL OR p_fecha_vencimiento IS NULL THEN
                 SELECT
                     COALESCE(p_id_condicion_pago, c.id_condicion_pago),
@@ -635,11 +643,15 @@ BEGIN
               AND nc.estado = 1
               AND COALESCE(es.nombre, '') NOT IN ('BAJA');
 
+            -- Lo ya devuelto con una devolución interna también consume el saldo.
+            v_qty_nc_previas := v_qty_nc_previas
+                + ven_cantidad_devuelta_producto(p_id_comprobante_origen, v_id_producto);
+
             IF v_cantidad > (v_qty_origen - v_qty_nc_previas) THEN
                 RETURN json_build_object(
                     'error',
                     format(
-                        'La cantidad a acreditar de %s (%s) supera lo disponible para devolver (%s). Vendida: %s, ya acreditada: %s',
+                        'La cantidad a acreditar de %s (%s) supera lo disponible para devolver (%s). Vendida: %s, ya acreditada o devuelta: %s',
                         COALESCE(pro_etiqueta_producto(v_id_producto), '#' || v_id_producto),
                         v_cantidad,
                         GREATEST(v_qty_origen - v_qty_nc_previas, 0),

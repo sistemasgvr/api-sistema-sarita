@@ -218,6 +218,11 @@ export const PermisoBanderas = {
   MOVIMIENTOS_RECARGA_EDITAR: 'movimientos_recarga.editar',
   MOVIMIENTOS_RECARGA_ELIMINAR: 'movimientos_recarga.eliminar',
 
+  DEVOLUCIONES_LISTAR: 'devoluciones.listar',
+  DEVOLUCIONES_VER: 'devoluciones.ver',
+  DEVOLUCIONES_CREAR: 'devoluciones.crear',
+  DEVOLUCIONES_ANULAR: 'devoluciones.anular',
+
   PRESTAMOS_BALON_LISTAR: 'prestamos_balon.listar',
   PRESTAMOS_BALON_VER: 'prestamos_balon.ver',
   PRESTAMOS_BALON_CREAR: 'prestamos_balon.crear',

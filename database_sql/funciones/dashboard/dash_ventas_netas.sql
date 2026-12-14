@@ -38,6 +38,11 @@ BEGIN
       AND (p_fecha_hasta IS NULL OR fecha <= p_fecha_hasta)
       AND (p_id_cliente IS NULL OR id_cliente = p_id_cliente);
 
+    -- Las devoluciones vigentes del rango se restan del ingreso (por fecha de la devolución).
+    v_total := v_total - COALESCE((
+        dash_devoluciones(p_fecha_desde, p_fecha_hasta, p_id_cliente)->>'total'
+    )::NUMERIC, 0);
+
     RETURN v_total;
 END;
 $function$;

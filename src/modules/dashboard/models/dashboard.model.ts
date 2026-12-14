@@ -101,6 +101,19 @@ export class DashboardModel {
     ]);
   }
 
+  async devoluciones(
+    params: VentasNetasParams = {},
+  ): Promise<{ total: number; cantidad: number } | null> {
+    return this.db.callFunctionJson<{ total: number; cantidad: number } | null>(
+      'dash_devoluciones',
+      [
+        params.fechaDesde ?? null,
+        params.fechaHasta ?? null,
+        params.idCliente ?? null,
+      ],
+    );
+  }
+
   async comprasNetas(params: RangoFechasParams = {}): Promise<number> {
     return this.db.callFunctionJson<number>('dash_compras_netas', [
       params.fechaDesde ?? null,

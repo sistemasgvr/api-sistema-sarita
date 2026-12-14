@@ -188,6 +188,7 @@ BEGIN
                   AND nc.estado = 1
                   AND COALESCE(es.nombre, '') NOT IN ('BAJA')
             ), 0) AS cantidad_nc_previa,
+            ven_cantidad_devuelta_producto(p_id, d.id_producto) AS cantidad_devuelta_previa,
             GREATEST(
                 d.cantidad - COALESCE((
                     SELECT SUM(nd.cantidad)
@@ -203,7 +204,8 @@ BEGIN
                     WHERE nc.id_comprobante_origen = p_id
                       AND nc.estado = 1
                       AND COALESCE(es.nombre, '') NOT IN ('BAJA')
-                ), 0),
+                ), 0)
+                - ven_cantidad_devuelta_producto(p_id, d.id_producto),
                 0
             ) AS cantidad_disponible_nc,
             d.precio_unitario,

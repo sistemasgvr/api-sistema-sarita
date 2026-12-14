@@ -30,6 +30,13 @@ BEGIN
         RETURN json_build_object('eliminado', FALSE, 'id', p_id);
     END IF;
 
+    -- [devoluciones] Con devoluciones vigentes no se elimina: primero se anulan.
+    IF ven_devoluciones_vigentes(p_id) IS NOT NULL THEN
+        RETURN json_build_object('eliminado', FALSE, 'id', p_id, 'error',
+            format('La venta tiene devoluciones vigentes (%s): anúlalas antes de eliminarla', ven_devoluciones_vigentes(p_id)));
+    END IF;
+    -- [/devoluciones]
+
     IF EXISTS (SELECT 1 FROM ven_vsd_operacion WHERE id_comprobante=p_id AND tipo='CAMBIO_BALON' AND datos->>'tipoOperacion'='CAMBIO') THEN
         RAISE EXCEPTION 'La venta tiene cambios físicos registrados. No se puede eliminar ni restaurar automáticamente su inventario original';
     END IF;
