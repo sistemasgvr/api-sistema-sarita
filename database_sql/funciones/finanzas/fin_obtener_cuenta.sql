@@ -51,6 +51,7 @@ BEGIN
                 fc.numero_comprobante
             ) AS comprobante,
             fc.fecha_emision,
+            fin_fecha_minima_pago(fc.id) AS fecha_minima_pago,
             fc.fecha_vencimiento,
             fin_redondear_monto(fc.monto_pendiente) AS monto_pendiente,
             fin_redondear_monto(COALESCE(fc.monto_abonado, 0)) AS monto_abonado,

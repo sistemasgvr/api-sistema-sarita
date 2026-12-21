@@ -36,6 +36,7 @@ DECLARE
     v_err_caja TEXT;
     v_id_sucursal INT;
     v_id_sucursal_cuenta INT;
+    v_fecha_minima DATE;
 BEGIN
     SET TIME ZONE 'America/Lima';
 
@@ -106,13 +107,16 @@ BEGIN
         RETURN json_build_object('registro', NULL, 'error', 'El monto excede el saldo pendiente');
     END IF;
 
-    IF COALESCE(p_fecha_pago, CURRENT_DATE) < v_cuenta.fecha_emision THEN
+    -- El límite es la fecha de venta: el comprobante puede emitirse días después.
+    v_fecha_minima := fin_fecha_minima_pago(p_id_cuenta);
+    IF COALESCE(p_fecha_pago, CURRENT_DATE) < v_fecha_minima THEN
         RETURN json_build_object(
             'registro', NULL,
             'error', format(
-                'La fecha del pago (%s) no puede ser anterior a la fecha de emisión de la cuenta (%s)',
+                'La fecha del pago (%s) no puede ser anterior a la fecha de %s (%s)',
                 to_char(COALESCE(p_fecha_pago, CURRENT_DATE), 'DD/MM/YYYY'),
-                to_char(v_cuenta.fecha_emision, 'DD/MM/YYYY')
+                CASE WHEN v_fecha_minima < v_cuenta.fecha_emision THEN 'venta' ELSE 'emisión de la cuenta' END,
+                to_char(v_fecha_minima, 'DD/MM/YYYY')
             )
         );
     END IF;

@@ -111,7 +111,8 @@ BEGIN
         SELECT COUNT(*) AS total FROM filtrados
     ),
     paginados AS (
-        SELECT * FROM filtrados
+        SELECT f.*, fin_fecha_minima_pago(f.id) AS fecha_minima_pago
+        FROM filtrados f
         ORDER BY
             COALESCE(numero_cuota, 0),
             (fecha_vencimiento IS NULL),
