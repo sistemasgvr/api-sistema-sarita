@@ -1,4 +1,4 @@
--- Registra un evento de baja o reactivación en el historial de estados del balón
+-- Registra un evento de baja, reactivación o cambio manual en el historial de estados del balón
 DROP FUNCTION IF EXISTS public.bal_registrar_estado_historial (
   p_id_balon integer,
   p_tipo_evento text,
@@ -32,7 +32,7 @@ BEGIN
     END IF;
 
     IF p_tipo_evento IS NULL OR p_tipo_evento NOT IN (
-        'SOLICITUD_BAJA', 'BAJA_APROBADA', 'BAJA_RECHAZADA', 'REACTIVACION'
+        'SOLICITUD_BAJA', 'BAJA_APROBADA', 'BAJA_RECHAZADA', 'REACTIVACION', 'CAMBIO_MANUAL'
     ) THEN
         RETURN NULL;
     END IF;

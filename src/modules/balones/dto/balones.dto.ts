@@ -527,6 +527,15 @@ export class UpdateBalonesDto extends AuditoriaDto {
   @IsOptional()
   @IsString()
   selloInspeccion?: string;
+
+  @ApiPropertyOptional({
+    description:
+      'Comentario obligatorio cuando se cambia el estado del cilindro a mano (mín. 10 caracteres). Queda en el historial de estados.',
+  })
+  @MaxLength(400)
+  @IsOptional()
+  @IsString()
+  motivoCambioEstado?: string;
 }
 
 export class FiltroPhHistorialDto extends FiltroPaginacionDto {}

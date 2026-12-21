@@ -145,6 +145,16 @@ export class BalonesController {
     return this.logic.listarEstadoHistorial(id, filtros);
   }
 
+  @Get(':id/procesos-pendientes')
+  @Permisos(PermisoBanderas.BALONES_VER)
+  @ApiOperation({
+    summary:
+      'Procesos abiertos del cilindro (reparto/recojo, recarga en planta, mantenimiento, préstamo, baja)',
+  })
+  listarProcesosPendientes(@Param('id', ParseIntPipe) id: number) {
+    return this.logic.listarProcesosPendientes(id);
+  }
+
   @Get(':id/baja')
   @Permisos(PermisoBanderas.BAJAS_BALON_VER)
   @ApiOperation({ summary: 'Obtener baja activa del cilindro' })

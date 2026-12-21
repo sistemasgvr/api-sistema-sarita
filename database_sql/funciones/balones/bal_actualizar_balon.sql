@@ -1,4 +1,5 @@
--- Actualiza balon
+-- Actualiza balon. Con p_cambio_manual (ficha del cilindro) un cambio de estado exige
+-- comentario, cliente si pasa a PRESTADO_CLIENTE / EN_PODER_CLIENTE, y queda en el historial.
 DROP FUNCTION IF EXISTS public.bal_actualizar_balon (
   p_id integer,
   p_codigo_balon character varying,
@@ -64,7 +65,9 @@ CREATE OR REPLACE FUNCTION public.bal_actualizar_balon (
   p_tipo_valvula character varying DEFAULT NULL::character varying,
   p_peso_aproximado_kg numeric DEFAULT NULL::numeric,
   p_sello_inspeccion character varying DEFAULT NULL::character varying,
-  p_id_usuario_auditoria integer DEFAULT NULL::integer
+  p_id_usuario_auditoria integer DEFAULT NULL::integer,
+  p_motivo_cambio_estado character varying DEFAULT NULL::character varying,
+  p_cambio_manual boolean DEFAULT false
 ) RETURNS json LANGUAGE plpgsql AS $function$
 DECLARE
     v_codigo VARCHAR;
@@ -83,6 +86,12 @@ DECLARE
     v_id_cliente_propietario INTEGER;
     v_prop_nombre_anterior VARCHAR;
     v_liberar_ubicacion BOOLEAN := FALSE;
+    v_id_estado_anterior INTEGER;
+    v_estado_nuevo_nombre VARCHAR;
+    v_cambia_estado BOOLEAN := FALSE;
+    v_motivo VARCHAR;
+    v_pendientes JSON;
+    v_resumen_pendientes TEXT;
 BEGIN
     SET TIME ZONE 'America/Lima';
 
@@ -130,6 +139,55 @@ BEGIN
 
     IF NOT FOUND THEN
         RETURN json_build_object('registro', NULL);
+    END IF;
+
+    -- Cambio manual de estado (ficha del cilindro). Los procesos automáticos
+    -- (recojo, recarga, préstamo…) llaman con p_cambio_manual = FALSE y no se validan aquí.
+    SELECT id_estado_balon INTO v_id_estado_anterior
+    FROM bal_balon WHERE id = p_id AND estado = 1;
+
+    v_cambia_estado := p_id_estado_balon IS NOT NULL
+        AND p_id_estado_balon IS DISTINCT FROM v_id_estado_anterior;
+
+    IF p_cambio_manual AND v_cambia_estado THEN
+        SELECT UPPER(TRIM(glo.nombre)) INTO v_estado_nuevo_nombre
+        FROM gen_lista_opciones glo
+        WHERE glo.id = p_id_estado_balon AND glo.estado = 1;
+
+        IF v_estado_nuevo_nombre IS NULL THEN
+            RETURN json_build_object('error', 'El estado indicado no existe o está inactivo', 'registro', NULL);
+        END IF;
+
+        v_motivo := NULLIF(TRIM(p_motivo_cambio_estado), '');
+        IF v_motivo IS NULL OR LENGTH(v_motivo) < 10 THEN
+            RETURN json_build_object(
+                'error', 'El cambio manual de estado requiere un comentario que justifique el motivo (mínimo 10 caracteres)',
+                'registro', NULL
+            );
+        END IF;
+
+        IF v_estado_nuevo_nombre IN ('PRESTADO_CLIENTE', 'EN_PODER_CLIENTE') THEN
+            IF p_id_cliente_ubicacion IS NULL THEN
+                RETURN json_build_object(
+                    'error', 'Para pasar el cilindro a En préstamo o En poder de cliente debes seleccionar el cliente',
+                    'registro', NULL
+                );
+            END IF;
+            IF NOT EXISTS (
+                SELECT 1 FROM cli_clientes WHERE id = p_id_cliente_ubicacion AND estado = 1
+            ) THEN
+                RETURN json_build_object('error', 'El cliente indicado no existe o está inactivo', 'registro', NULL);
+            END IF;
+        END IF;
+
+        -- Se deja constancia de los procesos que seguían abiertos al forzar el estado.
+        v_pendientes := bal_procesos_pendientes_balon(p_id) -> 'registros';
+        SELECT string_agg(
+                   (x ->> 'descripcion') || COALESCE(' (' || (x ->> 'estado_proceso') || ')', ''),
+                   '; '
+               )
+        INTO v_resumen_pendientes
+        FROM json_array_elements(COALESCE(v_pendientes, '[]'::JSON)) x;
     END IF;
 
     SELECT COALESCE(p_id_propietario, b.id_propietario)
@@ -306,6 +364,9 @@ BEGIN
         id_almacen = COALESCE(p_id_almacen, id_almacen),
         id_cliente_ubicacion = CASE
             WHEN v_liberar_ubicacion THEN NULL
+            -- Pasarlo a mano a DISPONIBLE = llegó a nuestro almacén: ya no está en poder de
+            -- ningún cliente. El propietario (empresa, cliente o planta) no cambia.
+            WHEN p_cambio_manual AND v_cambia_estado AND v_estado_nuevo_nombre = 'DISPONIBLE' THEN NULL
             ELSE COALESCE(p_id_cliente_ubicacion, id_cliente_ubicacion)
         END,
         id_propietario = COALESCE(p_id_propietario, id_propietario),
@@ -342,6 +403,20 @@ BEGIN
 
     IF NOT FOUND THEN
         RETURN json_build_object('registro', NULL);
+    END IF;
+
+    IF p_cambio_manual AND v_cambia_estado THEN
+        PERFORM bal_registrar_estado_historial(
+            p_id_balon           => p_id,
+            p_tipo_evento        => 'CAMBIO_MANUAL',
+            p_id_estado_anterior => v_id_estado_anterior,
+            p_id_estado_nuevo    => p_id_estado_balon,
+            p_observacion        => LEFT(
+                v_motivo || COALESCE(' | Procesos pendientes al cambiar: ' || v_resumen_pendientes, ''),
+                500
+            ),
+            p_id_usuario         => p_id_usuario_auditoria
+        );
     END IF;
 
     RETURN bal_obtener_balon(p_id);

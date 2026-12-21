@@ -35,6 +35,7 @@ BEGIN
                 WHEN 'BAJA_APROBADA' THEN 'Baja aprobada'
                 WHEN 'BAJA_RECHAZADA' THEN 'Baja rechazada'
                 WHEN 'REACTIVACION' THEN 'Reactivación'
+                WHEN 'CAMBIO_MANUAL' THEN 'Cambio manual de estado'
                 ELSE h.tipo_evento
             END AS nombre_tipo_evento,
             h.id_baja,

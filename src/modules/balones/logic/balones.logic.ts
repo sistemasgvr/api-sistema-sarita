@@ -94,6 +94,23 @@ export class BalonesLogic {
     return mapSingleResult(result, `Balón ${id} no encontrado`);
   }
 
+  /**
+   * Procesos abiertos del cilindro (reparto/recojo, reserva de venta u orden, recarga,
+   * mantenimiento, préstamo, ruta, baja) y contexto de su estado actual.
+   */
+  async listarProcesosPendientes(idBalon: number) {
+    const result = await this.model.listarProcesosPendientes(idBalon);
+
+    if (result.error) {
+      throw new BadRequestException(result.error);
+    }
+
+    return {
+      procesos: result.registros ?? [],
+      contexto: result.contexto ?? null,
+    };
+  }
+
   async eliminar(id: number, idUsuarioAuditoria?: number) {
     const result = await this.model.eliminar(id, idUsuarioAuditoria);
     return mapDeleteResult(result, `Balón ${id} no encontrado`);

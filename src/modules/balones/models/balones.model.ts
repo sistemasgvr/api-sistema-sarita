@@ -159,7 +159,17 @@ export class BalonesModel {
       dto.pesoAproximadoKg ?? null,
       dto.selloInspeccion ?? null,
       dto.idUsuarioAuditoria ?? null,
+      dto.motivoCambioEstado ?? null,
+      // Este endpoint es la edición manual de la ficha: el cambio de estado se valida.
+      true,
     ]);
+  }
+
+  listarProcesosPendientes(idBalon: number) {
+    return this.db.callFunctionJson<AuthListResult & { error?: string; contexto?: Record<string, unknown> | null }>(
+      'bal_procesos_pendientes_balon',
+      [idBalon],
+    );
   }
 
   eliminar(id: number, idUsuarioAuditoria?: number) {

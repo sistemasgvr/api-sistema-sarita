@@ -128,7 +128,7 @@ Recursos reutilizables en toda la aplicación:
 | `dto/` | DTOs genéricos de respuesta para Swagger (`ApiResponseDto`, `ApiErrorResponseDto`) |
 | `filters/` | Filtros globales de excepciones. Formatea errores HTTP con la estructura estándar |
 | `guards/` | Guards de autenticación y autorización (JWT, roles, permisos) |
-| `helpers/` | Utilidades compartidas, como `ResponseHelper` para respuestas con `meta` de paginación |
+  | `helpers/` | Utilidades compartidas, como `ResponseHelper` para respuestas con `meta` de paginación |
 | `interceptors/` | Interceptores transversales. Envuelve respuestas exitosas en `{ success, message, data }` |
 | `interfaces/` | Interfaces TypeScript de las estructuras de respuesta de la API |
 

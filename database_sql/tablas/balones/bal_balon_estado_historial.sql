@@ -1,4 +1,4 @@
--- Historial de eventos de baja y reactivación de balones
+-- Historial de eventos de baja, reactivación y cambios manuales de estado de balones
 CREATE TABLE public.bal_balon_estado_historial (
   id integer NOT NULL,
   id_balon integer NOT NULL,
@@ -22,14 +22,15 @@ CREATE TABLE public.bal_balon_estado_historial (
           ('SOLICITUD_BAJA'::character varying)::text,
           ('BAJA_APROBADA'::character varying)::text,
           ('BAJA_RECHAZADA'::character varying)::text,
-          ('REACTIVACION'::character varying)::text
+          ('REACTIVACION'::character varying)::text,
+          ('CAMBIO_MANUAL'::character varying)::text
         ]
       )
     )
   )
 );
 
-COMMENT ON TABLE public.bal_balon_estado_historial IS 'Timeline de bajas y reactivaciones del cilindro (trazabilidad para negociación con plantas).';
+COMMENT ON TABLE public.bal_balon_estado_historial IS 'Timeline de bajas, reactivaciones y cambios manuales de estado del cilindro (trazabilidad).';
 
 CREATE SEQUENCE public.bal_balon_estado_historial_id_seq AS integer START
 WITH
