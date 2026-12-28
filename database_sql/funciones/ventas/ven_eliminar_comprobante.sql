@@ -83,8 +83,18 @@ BEGIN
             'eliminado', FALSE,
             'id', p_id,
             'error',
-            'La entrega de esta venta ya fue realizada y los cilindros están en poder del cliente; '
-            || 'no se puede anular. Emite una nota de crédito y registra la devolución.'
+            -- Una VSD no admite nota de crédito: la entrega terminada se corrige con una devolución.
+            CASE WHEN EXISTS (
+                SELECT 1
+                FROM ven_comprobante c
+                JOIN gen_lista_opciones tc ON tc.id = c.id_tipo_comprobante
+                WHERE c.id = p_id AND UPPER(COALESCE(tc.descripcion, '')) = 'VSD'
+            )
+            THEN 'Esta venta ya fue entregada y no se puede eliminar: eliminar es solo para ventas sin entregar. '
+                || 'Si el cliente devuelve o se le reembolsa, regístralo en Ventas → Devoluciones.'
+            ELSE 'La entrega de esta venta ya fue realizada y los cilindros están en poder del cliente; '
+                || 'no se puede anular. Emite una nota de crédito y registra la devolución.'
+            END
         );
     END IF;
 
