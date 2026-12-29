@@ -25,6 +25,9 @@ CREATE TABLE public.doc_salida_detalle (
   -- Gas con que llegó un cilindro sin comprobante, en la unidad de su capacidad. Ya entró al stock: la
   -- compra que lo cubra después solo se asocia. NULL = su gas lo determina la compra o la guía.
   cantidad_gas_llegada numeric(12, 4),
+  -- Compra con la que se registró su ingreso: al anularla, el cilindro vuelve a la planta y su gas sale.
+  -- NULL = ingresó desde la guía.
+  id_compra_ingreso integer,
   CONSTRAINT chk_doc_salida_detalle_item CHECK (
     (
       (id_producto IS NOT NULL)
@@ -56,6 +59,9 @@ WHERE
 
 ALTER TABLE ONLY public.doc_salida_detalle
 ADD CONSTRAINT doc_salida_detalle_id_comprobante_compra_fkey FOREIGN KEY (id_comprobante_compra) REFERENCES public.com_comprobante_compra (id);
+
+ALTER TABLE ONLY public.doc_salida_detalle
+ADD CONSTRAINT doc_salida_detalle_id_compra_ingreso_fkey FOREIGN KEY (id_compra_ingreso) REFERENCES public.com_comprobante_compra (id);
 
 ALTER TABLE ONLY public.doc_salida_detalle
 ADD CONSTRAINT doc_salida_detalle_id_almacen_llegada_fkey FOREIGN KEY (id_almacen_llegada) REFERENCES public.gen_almacen (id);

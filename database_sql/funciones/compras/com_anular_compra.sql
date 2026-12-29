@@ -1,4 +1,5 @@
--- Anula una compra y revierte solo los movimientos que ella generó
+-- Anula una compra y revierte lo que ingresó con ella. En una recarga en planta externa, los cilindros
+-- que llegaron con la compra vuelven a la planta y su gas sale del stock.
 DROP FUNCTION IF EXISTS public.com_anular_compra (
   p_id_comprobante integer,
   p_id_usuario_auditoria integer
@@ -211,8 +212,8 @@ BEGIN
         fecha_modificacion = NOW()
     WHERE id_comprobante = p_id_comprobante;
 
-    -- Recarga en planta externa: libera solo los cilindros de esta compra. Los que ya llegaron
-    -- conservan su gas como provisional; las demás compras de la guía no se tocan.
+    -- Recarga en planta externa: libera los cilindros de esta compra y deshace el ingreso de los que
+    -- llegaron con ella. Lo que ingresó desde la guía y las demás compras no se tocan.
     FOR v_orden IN
         SELECT d.id
         FROM doc_salida d
@@ -229,6 +230,7 @@ BEGIN
             fecha_modificacion = NOW()
         WHERE id_doc_salida = v_orden.id AND id_comprobante_compra = p_id_comprobante;
 
+        PERFORM bal_deshacer_ingreso_recarga_compra(v_orden.id, p_id_usuario_auditoria);
         PERFORM bal_refrescar_cabecera_recarga_planta(v_orden.id, p_id_usuario_auditoria);
         PERFORM bal_sincronizar_gas_retorno_planta(v_orden.id, p_id_usuario_auditoria);
     END LOOP;

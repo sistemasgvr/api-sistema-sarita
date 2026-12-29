@@ -157,6 +157,7 @@ BEGIN
             serie_guia_ingreso = NULL,
             numero_guia_ingreso = NULL,
             cantidad_gas_llegada = NULL,
+            id_compra_ingreso = NULL,
             id_usuario_modificacion = p_id_usuario_auditoria,
             fecha_modificacion = NOW()
         WHERE id_doc_salida = p_id;

@@ -240,6 +240,7 @@ DECLARE
     v_orden               RECORD;
     v_registrar_retorno   BOOLEAN;
     v_cubiertos           INTEGER[];
+    v_en_planta           INTEGER[];
     v_fecha_llegada       DATE;
     v_lote                VARCHAR;
     v_fecha_venc_lote     DATE;
@@ -570,6 +571,10 @@ BEGIN
         WHERE id = p_id_doc_salida AND estado = 1;
 
         IF v_registrar_retorno THEN
+            SELECT array_agg(c.id_detalle) INTO v_en_planta
+            FROM bal_cilindros_recarga_planta(p_id_doc_salida) c
+            WHERE NOT c.llego;
+
             v_link_planta := bal_finalizar_recarga_planta(
                 p_id_recarga_planta        => p_id_doc_salida,
                 p_id_comprobante_compra    => v_id_compra,
@@ -590,6 +595,12 @@ BEGIN
             IF v_link_planta->>'error' IS NOT NULL THEN
                 RAISE EXCEPTION '%', v_link_planta->>'error';
             END IF;
+
+            -- Los que llegaron con esta compra: anularla deshace su ingreso.
+            UPDATE doc_salida_detalle dd
+            SET id_compra_ingreso = v_id_compra
+            FROM bal_cilindros_recarga_planta(p_id_doc_salida) c
+            WHERE dd.id = c.id_detalle AND c.llego AND dd.id = ANY (v_en_planta);
         ELSE
             PERFORM bal_sincronizar_gas_retorno_planta(p_id_doc_salida, p_id_usuario_auditoria);
         END IF;

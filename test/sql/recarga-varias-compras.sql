@@ -1,5 +1,6 @@
 -- Ejecutar SOLO en una base local que ya tenga aplicada
--- database_sql/migraciones/20261228_recarga_varias_compras.sql. Nunca en DEV/PROD.
+-- database_sql/migraciones/20261228_recarga_varias_compras.sql y 20261229_anular_compra_retira_ingreso.sql.
+-- Nunca en DEV/PROD.
 -- Recarga en planta externa: varias compras por guía, ingreso de cilindros por partes y stock de gas.
 -- Crea sus propios datos. Todo se revierte (ROLLBACK).
 BEGIN;
@@ -245,10 +246,13 @@ BEGIN
   PERFORM pg_temp.ok(pg_temp.stock(f.oxi) = 87, 'agregar linea de gas reemplaza el provisional');
   -- Repetir el ajuste no rehace movimientos
   PERFORM pg_temp.ok(bal_sincronizar_gas_retorno_planta(g)->'registro'->>'registrados' = '0', 'ajuste repetido: sin cambios');
-  -- Anular con gas ya vendido, pero cuyo provisional alcanza
-  UPDATE pro_stock SET stock = 0 WHERE id_producto = f.oxi AND id_almacen = f.alm1;
+  -- b3 y b4 ingresaron con c2: anularla retira sus 7, salvo que ya se hayan vendido
+  UPDATE pro_stock SET stock = 6 WHERE id_producto = f.oxi AND id_almacen = f.alm1;
+  e := pg_temp.err(format('select com_anular_compra(%s, %s)', c2, f.usuario));
+  PERFORM pg_temp.ok(e LIKE '%RVC OXIGENO%faltan 1%' AND pg_temp.stock(f.oxi) = 6 AND pg_temp.cnt(g) = '4/3/3', 'anular con el gas ya vendido se rechaza: ' || COALESCE(e,''));
+  UPDATE pro_stock SET stock = 100 WHERE id_producto = f.oxi AND id_almacen = f.alm1;
   j := com_anular_compra(c2, f.usuario);
-  PERFORM pg_temp.ok((j->>'eliminado')::boolean AND pg_temp.stock(f.oxi) = 13, 'anular valida el saldo final: ' || COALESCE(j->>'error',''));
+  PERFORM pg_temp.ok((j->>'eliminado')::boolean AND pg_temp.stock(f.oxi) = 93 AND pg_temp.cnt(g) = '4/1/1', 'anular retira lo que ingreso con esa compra: ' || COALESCE(j->>'error',''));
 
   -- Llamada antigua: sin listas = toda la guia
   PERFORM pg_temp.limpia();
@@ -398,6 +402,64 @@ BEGIN
   PERFORM pg_temp.ingreso(g, b[1:1], NULL, NULL, NULL, pg_temp.gas(ARRAY[b[1], 5]));
   e := doc_anular_salida(g, 'x', f.usuario)->>'error';
   PERFORM pg_temp.ok(e IS NULL AND NOT EXISTS (SELECT 1 FROM doc_salida_detalle WHERE id_doc_salida = g AND cantidad_gas_llegada IS NOT NULL), 'anular guia limpia la cantidad: ' || COALESCE(e,''));
+END $$;
+
+-- ---------- T6: anular una compra retira lo que ingresó con ella ----------
+CREATE FUNCTION pg_temp.ficha(p_balones int[]) RETURNS text LANGUAGE sql AS $$
+  SELECT string_agg(concat_ws(':', id, id_estado_balon, COALESCE(id_almacen, 0), COALESCE(id_cliente_ubicacion, 0)), ',' ORDER BY id)
+  FROM bal_balon WHERE id = ANY (p_balones) $$;
+DO $$
+DECLARE f fx; b int[]; g int; j json; c1 int; c2 int; e text; en_planta text; r record;
+BEGIN
+  SELECT * INTO f FROM fx;
+  -- Guía completa en una compra: todo vuelve a como estaba en planta
+  b := pg_temp.balones(3, f.t_oxi); g := pg_temp.guia(b); PERFORM pg_temp.limpia();
+  en_planta := pg_temp.ficha(b);
+  c1 := pg_temp.idc(pg_temp.compra(g, jsonb_build_object(f.oxi, 28), NULL, NULL, true));
+  PERFORM pg_temp.ok(pg_temp.stock(f.oxi) = 28 AND pg_temp.cnt(g) = '3/3/3', 'anular: parte de una compra con todo ingresado');
+  j := com_anular_compra(c1, f.usuario);
+  PERFORM pg_temp.ok((j->>'eliminado')::boolean AND pg_temp.stock(f.oxi) = 0, 'anular: sale el gas que entro con la compra: ' || COALESCE(j->>'error',''));
+  PERFORM pg_temp.ok(pg_temp.ficha(b) = en_planta AND pg_temp.cnt(g) = '3/0/0', 'anular: los cilindros vuelven a recarga externa');
+  PERFORM pg_temp.ok(NOT EXISTS (SELECT 1 FROM doc_salida_detalle WHERE id_doc_salida = g AND (fecha_llegada IS NOT NULL OR id_almacen_llegada IS NOT NULL
+    OR id_comprobante_compra IS NOT NULL OR id_compra_ingreso IS NOT NULL)), 'anular: no quedan datos de ingreso por cilindro');
+  SELECT * INTO r FROM doc_salida WHERE id = g;
+  PERFORM pg_temp.ok(r.fecha_llegada_almacen IS NULL AND r.fecha_retorno IS NULL AND r.id_almacen_retorno IS NULL AND r.id_comprobante_compra IS NULL, 'anular: la guia queda sin ingreso');
+  c1 := pg_temp.idc(pg_temp.compra(g, jsonb_build_object(f.oxi, 27), NULL, NULL, true));
+  PERFORM pg_temp.ok(pg_temp.stock(f.oxi) = 27 AND pg_temp.cnt(g) = '3/3/3', 'anular: se puede registrar de nuevo la compra correcta');
+
+  -- También sale el que llegó con la compra sin estar en ella; lo ingresado desde la guía se queda
+  b := pg_temp.balones(4, f.t_oxi); g := pg_temp.guia(b); PERFORM pg_temp.limpia();
+  PERFORM pg_temp.ingreso(g, b[4:4], NULL, NULL, NULL, pg_temp.gas(ARRAY[b[4], 6]));
+  c1 := pg_temp.idc(pg_temp.compra(g, jsonb_build_object(f.oxi, 16), ARRAY[b[1], b[4]], b[1:2], true, NULL, pg_temp.gas(ARRAY[b[2], 9])));
+  PERFORM pg_temp.ok(pg_temp.stock(f.oxi) = 6 + 10 + 9 AND pg_temp.cnt(g) = '4/3/2', 'anular: parte de una compra mixta');
+  j := com_anular_compra(c1, f.usuario);
+  PERFORM pg_temp.ok((j->>'eliminado')::boolean AND pg_temp.stock(f.oxi) = 6 AND pg_temp.cnt(g) = '4/1/0', 'anular: lo que ingreso antes desde la guia se queda: ' || COALESCE(j->>'error',''));
+  PERFORM pg_temp.ok(pg_temp.estado(b[4]) = 'DISPONIBLE' AND pg_temp.estado(b[1]) = 'EN_RECARGA_EXTERNA' AND pg_temp.estado(b[2]) = 'EN_RECARGA_EXTERNA'
+    AND (SELECT cantidad_gas_llegada FROM doc_salida_detalle WHERE id_doc_salida = g AND id_balon = b[2]) IS NULL, 'anular: solo vuelven los que llegaron con la compra');
+  PERFORM pg_temp.ok((SELECT fecha_llegada_almacen FROM doc_salida WHERE id = g) = CURRENT_DATE - 3, 'anular: la guia conserva el ingreso que sigue vigente');
+
+  -- Uno que llegó con c1 y ya facturó c2 se queda mientras c2 siga activa
+  b := pg_temp.balones(2, f.t_oxi); g := pg_temp.guia(b); PERFORM pg_temp.limpia();
+  c1 := pg_temp.idc(pg_temp.compra(g, jsonb_build_object(f.oxi, 10), b[1:1], b[1:2], true, NULL, pg_temp.gas(ARRAY[b[2], 9])));
+  c2 := pg_temp.idc(pg_temp.compra(g, jsonb_build_object(f.oxi, 9), b[2:2]));
+  PERFORM com_anular_compra(c1, f.usuario);
+  PERFORM pg_temp.ok(pg_temp.stock(f.oxi) = 9 AND pg_temp.cnt(g) = '2/1/1' AND pg_temp.estado(b[2]) = 'DISPONIBLE', 'anular: no toca lo que ya cubre otra compra activa');
+  PERFORM com_anular_compra(c2, f.usuario);
+  PERFORM pg_temp.ok(pg_temp.stock(f.oxi) = 0 AND pg_temp.cnt(g) = '2/0/0' AND pg_temp.estado(b[2]) = 'EN_RECARGA_EXTERNA', 'anular: al anular tambien la otra, sale');
+
+  -- Un cilindro que ya salió del almacén no se puede devolver a la planta: se rechaza y nada cambia
+  b := pg_temp.balones(2, f.t_oxi); g := pg_temp.guia(b); PERFORM pg_temp.limpia();
+  c1 := pg_temp.idc(pg_temp.compra(g, jsonb_build_object(f.oxi, 20), NULL, NULL, true));
+  j := inv_registrar_movimiento(p_naturaleza => 'BALON', p_codigo_tipo_movimiento => 'SALIDA_ENTREGA_CLIENTE', p_fecha => LOCALTIMESTAMP,
+    p_id_balon => b[2], p_cantidad => 1, p_id_almacen_origen => f.alm1, p_id_cliente => f.cliente, p_id_usuario_auditoria => f.usuario);
+  PERFORM pg_temp.ok(j->>'error' IS NULL, 'anular: cilindro entregado a un cliente: ' || COALESCE(j->>'error',''));
+  e := pg_temp.err(format('select com_anular_compra(%s, %s)', c1, f.usuario));
+  PERFORM pg_temp.ok(e LIKE 'No se puede anular%' || (SELECT codigo_balon FROM bal_balon WHERE id = b[2]) || '%', 'anular: rechaza y nombra el cilindro: ' || COALESCE(e,''));
+  PERFORM pg_temp.ok((SELECT estado FROM com_comprobante_compra WHERE id = c1) = 1 AND pg_temp.stock(f.oxi) = 20 AND pg_temp.cnt(g) = '2/2/2', 'anular: el rechazo no cambia nada');
+  -- Aunque ya haya vuelto: el que está en almacén es otro ingreso
+  PERFORM inv_registrar_movimiento(p_naturaleza => 'BALON', p_codigo_tipo_movimiento => 'ENTRADA_DEVOLUCION', p_fecha => LOCALTIMESTAMP,
+    p_id_balon => b[2], p_cantidad => 1, p_id_almacen_destino => f.alm1, p_id_cliente => f.cliente, p_id_usuario_auditoria => f.usuario);
+  PERFORM pg_temp.ok(pg_temp.estado(b[2]) = 'DISPONIBLE' AND pg_temp.err(format('select com_anular_compra(%s, %s)', c1, f.usuario)) LIKE 'No se puede anular%', 'anular: tampoco si salio y volvio');
 END $$;
 
 -- ---------- Reparto activo de la guía ----------
