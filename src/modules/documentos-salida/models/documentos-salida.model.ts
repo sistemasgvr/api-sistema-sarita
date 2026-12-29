@@ -1,3 +1,4 @@
+import { gasLlegadosAJson } from '../../../common/dto/gas-cilindro.dto';
 import { ConflictException, Injectable } from '@nestjs/common';
 import { DatabaseService } from '../../../database/database.service';
 import {
@@ -241,6 +242,7 @@ export class DocumentosSalidaModel {
       filtros.sinActividadVigente ?? null,
       filtros.idProveedor ?? null,
       filtros.codigoEstadoCiclo ?? null,
+      filtros.avanceRecarga ?? null,
     ]);
   }
 
@@ -427,6 +429,10 @@ export class DocumentosSalidaModel {
         dto.fechaPruebaHidrostatica ?? null,
         dto.idUsuarioAuditoria ?? null,
         dto.idLoteProtocolo ?? null,
+        dto.balones ?? null,
+        dto.serieGuiaIngreso ?? null,
+        dto.numeroGuiaIngreso ?? null,
+        gasLlegadosAJson(dto.gasLlegados),
       ],
     );
   }

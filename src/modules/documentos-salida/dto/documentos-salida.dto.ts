@@ -1,8 +1,11 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
+  ArrayNotEmpty,
+  IsArray,
   IsBoolean,
   IsDateString,
+  IsIn,
   IsInt,
   IsNotEmpty,
   IsNumber,
@@ -12,8 +15,10 @@ import {
   Min,
   MaxLength,
   ValidateIf,
+  ValidateNested,
 } from 'class-validator';
 import { AuditoriaDto } from '../../../common/dto/auditoria.dto';
+import { GasCilindroDto } from '../../../common/dto/gas-cilindro.dto';
 import { FiltroPaginacionDto } from '../../../common/dto/filtro-paginacion.dto';
 
 export class CreateDocSalidaDto extends AuditoriaDto {
@@ -374,6 +379,42 @@ export class FinalizarRecargaDto extends AuditoriaDto {
   idLoteProtocolo?: number;
 
   @ApiPropertyOptional({
+    type: [Number],
+    description:
+      'Ids de los cilindros que llegaron en este ingreso. Sin enviar = todos los que siguen en planta.',
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayNotEmpty({ message: 'Marca al menos un cilindro que haya llegado' })
+  @IsInt({ each: true })
+  balones?: number[];
+
+  @ApiPropertyOptional({
+    type: [GasCilindroDto],
+    description:
+      'Gas con que llegó cada cilindro sin comprobante. Entra al stock una sola vez: la compra que lo cubra después solo se asocia.',
+  })
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => GasCilindroDto)
+  gasLlegados?: GasCilindroDto[];
+
+  @ApiPropertyOptional({
+    description: 'Serie de la guía de remisión con la que el proveedor devolvió estos cilindros',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(10)
+  serieGuiaIngreso?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(15)
+  numeroGuiaIngreso?: string;
+
+  @ApiPropertyOptional({
     default: false,
     description:
       'Retorno físico: ingresa los envases al almacén (custodia DISPONIBLE) y registra la entrada de gas. En false la llamada solo actualiza metadata (factura, guía, lote, ficha ICP) y NO marca la orden como retornada',
@@ -440,6 +481,13 @@ export class AnularDocSalidaDto extends AuditoriaDto {
   @MaxLength(300)
   motivo?: string;
 }
+
+export const AVANCES_RECARGA = [
+  'FALTAN_CILINDROS',
+  'FALTA_COMPROBANTE',
+  'COMPLETA',
+] as const;
+export type AvanceRecarga = (typeof AVANCES_RECARGA)[number];
 
 export class FiltroDocSalidaDto extends FiltroPaginacionDto {
   @ApiPropertyOptional()
@@ -522,6 +570,15 @@ export class FiltroDocSalidaDto extends FiltroPaginacionDto {
   @Type(() => Boolean)
   @IsBoolean()
   sinActividadVigente?: boolean;
+
+  @ApiPropertyOptional({
+    enum: AVANCES_RECARGA,
+    description:
+      'Solo recargas en planta externa ya generadas: con cilindros por llegar, con cilindros sin comprobante o con todo completo',
+  })
+  @IsOptional()
+  @IsIn(AVANCES_RECARGA)
+  avanceRecarga?: AvanceRecarga;
 }
 
 export class SiguienteNumeroDocSalidaQueryDto {

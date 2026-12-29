@@ -179,7 +179,9 @@ BEGIN
     INTO v_cilindros_tot, v_cilindros_esp
     FROM age_actividad_item ai
     LEFT JOIN bal_balon b ON b.id = ai.id_balon AND b.estado = 1
-    WHERE ai.id_actividad = p_id AND ai.estado = 1;
+    WHERE ai.id_actividad = p_id AND ai.estado = 1
+      -- Recarga en planta: la guía ya dejó los cilindros EN_RECARGA_EXTERNA; el reparto no los mueve.
+      AND v_act.tipo_orden IS DISTINCT FROM 'RECARGA_PLANTA_EXTERNA';
 
     IF v_cilindros_tot > 0 AND v_cilindros_esp < v_cilindros_tot THEN
         RETURN json_build_object(
@@ -204,6 +206,7 @@ BEGIN
     WHERE ai.id_actividad = p_id
       AND ai.estado = 1
       AND ai.id_balon = b.id
+      AND v_act.tipo_orden IS DISTINCT FROM 'RECARGA_PLANTA_EXTERNA'
       AND b.estado = 1
       AND b.id_estado_balon IN (v_id_transito, v_id_pend_envio);
 

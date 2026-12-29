@@ -54,7 +54,7 @@ BEGIN
         'numero_recarga_planta',     rp.numero,
         'tiene_movimientos_inventario', com_tiene_movimientos_inventario(c.id),
         -- Compra de recarga en planta: el gas no ingresa por la compra sino con el
-        -- retorno de los balones (ENTRADA_PLANTA_EXTERNA). NULL si no aplica.
+        -- retorno de los balones que cubre (ENTRADA_PLANTA_EXTERNA). NULL si no aplica.
         'gas_retorno_planta',        CASE
                                           WHEN c.id_doc_salida IS NULL OR NOT EXISTS (
                                               SELECT 1
@@ -64,18 +64,15 @@ BEGIN
                                                 AND gd.estado = 1
                                                 AND COALESCE(gp.es_gas, FALSE)
                                           ) THEN NULL
-                                          WHEN EXISTS (
-                                              SELECT 1
-                                              FROM inv_movimiento gm
-                                              JOIN gen_lista_opciones gtd ON gtd.id = gm.id_tipo_documento_origen
-                                              JOIN gen_lista_opciones gtm ON gtm.id = gm.id_tipo_movimiento
-                                              WHERE gm.estado = 1
-                                                AND gm.naturaleza = 'PRODUCTO'
-                                                AND gm.id_documento_origen = c.id
-                                                AND gtd.nombre = 'COMPRA'
-                                                AND gtm.nombre = 'ENTRADA_PLANTA_EXTERNA'
-                                          ) THEN 'INGRESADO'
-                                          ELSE 'PENDIENTE'
+                                          ELSE (
+                                              SELECT CASE
+                                                  WHEN COUNT(*) FILTER (WHERE cr.llego AND NOT cr.por_recojo) = 0 THEN 'PENDIENTE'
+                                                  WHEN BOOL_AND(cr.llego AND NOT cr.por_recojo) THEN 'INGRESADO'
+                                                  ELSE 'PARCIAL'
+                                              END
+                                              FROM bal_cilindros_recarga_planta(c.id_doc_salida) cr
+                                              WHERE cr.id_comprobante_compra = c.id
+                                          )
                                       END,
         'puede_modificarse_parcial', (c.estado = 1),
         'fecha_creacion',            c.fecha_creacion,
@@ -120,6 +117,10 @@ BEGIN
             'importe',                cd.importe,
             'afecta_stock',           cd.afecta_stock,
             'es_gas',                 COALESCE(p.es_gas, FALSE),
+            -- Recarga en planta: gas que ya ingresó al llegar los cilindros sin comprobante. Bloqueada =
+            -- es toda la cantidad, así que la compra no la puede cambiar.
+            'gas_ya_ingresado',       gi.ingresado,
+            'cantidad_bloqueada',     COALESCE(gi.completo AND ABS(gi.facturado - gi.ingresado) <= 0.005, FALSE),
             'id_clasificacion_gasto', cd.id_clasificacion_gasto,
             'clasificacion_gasto',    CASE WHEN cg.id IS NOT NULL
                                           THEN cg.grupo || ' > ' || cg.subgrupo || ' > ' || cg.sub_subgrupo
@@ -133,6 +134,7 @@ BEGIN
         LEFT JOIN gen_lista_opciones um             ON um.id = cd.id_unidad_medida
         LEFT JOIN gen_almacen alm2                  ON alm2.id = cd.id_almacen
         LEFT JOIN gen_clasificacion_gasto cg        ON cg.id = cd.id_clasificacion_gasto
+        LEFT JOIN com_gas_ingresado_compra(p_id) gi ON gi.id_producto = cd.id_producto
         WHERE cd.id_comprobante = p_id
           AND cd.estado = 1
     ) sub;
@@ -173,6 +175,24 @@ BEGIN
         'registro', json_build_object(
             'cabecera', v_cabecera,
             'detalle', v_detalle,
+            -- Recarga en planta externa: cilindros de la guía que cubre esta compra.
+            'cilindros', (
+                SELECT COALESCE(json_agg(json_build_object(
+                    'id_balon', cr.id_balon,
+                    'codigo_balon', b.codigo_balon,
+                    'numero_serie', b.numero_serie,
+                    'nombre_tipo_balon', tb.nombre,
+                    'nombre_gas', pg.nombre,
+                    'llego', cr.llego,
+                    'fecha_llegada', cr.fecha_llegada
+                ) ORDER BY cr.item), '[]'::json)
+                FROM com_comprobante_compra c
+                CROSS JOIN LATERAL bal_cilindros_recarga_planta(c.id_doc_salida) cr
+                JOIN bal_balon b ON b.id = cr.id_balon
+                LEFT JOIN bal_tipo_balon tb ON tb.id = b.id_tipo_balon
+                LEFT JOIN pro_producto pg ON pg.id = cr.id_producto_gas
+                WHERE c.id = p_id AND cr.id_comprobante_compra = c.id
+            ),
             'cuenta_por_pagar', v_cuenta
         )
     );

@@ -36,6 +36,7 @@ DECLARE
     v_importe             NUMERIC(12,4);
     v_result_movimiento   JSON;
     v_descripcion_linea   VARCHAR;
+    v_rechazo             TEXT;
 BEGIN
     SET TIME ZONE 'America/Lima';
 
@@ -94,6 +95,11 @@ BEGIN
     )
     RETURNING id INTO v_id_detalle;
 
+    v_rechazo := com_validar_gas_ingresado_compra(p_id_comprobante, p_id_producto);
+    IF v_rechazo IS NOT NULL THEN
+        RAISE EXCEPTION '%', v_rechazo;
+    END IF;
+
     IF v_afecta_stock THEN
         v_result_movimiento := inv_registrar_movimiento(
             p_naturaleza                => 'PRODUCTO',
@@ -125,6 +131,9 @@ BEGIN
         id_usuario_modificacion = p_id_usuario_auditoria,
         fecha_modificacion = NOW()
     WHERE id = p_id_comprobante;
+
+    -- Compra de recarga en planta externa: el gas ingresado sigue a lo facturado.
+    PERFORM com_sincronizar_gas_recarga_compra(p_id_comprobante, p_id_usuario_auditoria);
 
     PERFORM com_recalcular_totales_compra(p_id_comprobante, p_id_usuario_auditoria);
 

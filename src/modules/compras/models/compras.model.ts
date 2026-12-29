@@ -1,3 +1,4 @@
+import { gasLlegadosAJson } from '../../../common/dto/gas-cilindro.dto';
 import { adjuntarTributos } from '../../../common/helpers/tributos-vinculados.helper';
 import { Injectable } from '@nestjs/common';
 import {
@@ -9,6 +10,7 @@ import { DatabaseService } from '../../../database/database.service';
 import {
   ActualizarCompraCabeceraDto,
   ActualizarCompraDetalleDto,
+  AsignarCilindrosCompraDto,
   CreateCompraDetalleDto,
   CreateCompraDetalleLineaDto,
   CreateCompraDto,
@@ -126,7 +128,17 @@ export class ComprasModel {
       dto.numeroOperacion ?? null,
       dto.porcentajeIgv ?? null,
       dto.fechaEmision ?? null,
+      dto.balonesCubiertos ?? null,
+      dto.balonesLlegados ?? null,
+      gasLlegadosAJson(dto.gasLlegados),
     ]);
+  }
+
+  asignarCilindros(id: number, dto: AsignarCilindrosCompraDto) {
+    return this.db.callFunctionJson<AuthSingleResult>(
+      'com_asignar_cilindros_compra',
+      [id, dto.balones, dto.idUsuarioAuditoria ?? null],
+    );
   }
 
   actualizarCabecera(id: number, dto: ActualizarCompraCabeceraDto) {

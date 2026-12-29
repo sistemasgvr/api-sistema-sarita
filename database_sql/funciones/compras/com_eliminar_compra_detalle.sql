@@ -13,6 +13,7 @@ DECLARE
     v_serie               VARCHAR;
     v_numero              VARCHAR;
     v_result_movimiento   JSON;
+    v_rechazo             TEXT;
 BEGIN
     SET TIME ZONE 'America/Lima';
 
@@ -33,6 +34,11 @@ BEGIN
 
     IF v_detalle.id IS NULL THEN
         RETURN json_build_object('eliminado', FALSE, 'id', p_id_detalle);
+    END IF;
+
+    v_rechazo := com_validar_gas_ingresado_compra(v_detalle.id_comprobante, v_detalle.id_producto, v_detalle.id, 0);
+    IF v_rechazo IS NOT NULL THEN
+        RETURN json_build_object('eliminado', FALSE, 'id', p_id_detalle, 'error', v_rechazo);
     END IF;
 
     v_serie := v_detalle.serie;
@@ -72,6 +78,9 @@ BEGIN
         id_usuario_modificacion = p_id_usuario_auditoria,
         fecha_modificacion = NOW()
     WHERE id = v_detalle.id_comprobante;
+
+    -- Compra de recarga en planta externa: el gas ingresado sigue a lo facturado.
+    PERFORM com_sincronizar_gas_recarga_compra(v_detalle.id_comprobante, p_id_usuario_auditoria);
 
     PERFORM com_recalcular_totales_compra(v_detalle.id_comprobante, p_id_usuario_auditoria);
 

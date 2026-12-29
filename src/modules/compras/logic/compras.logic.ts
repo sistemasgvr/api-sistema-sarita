@@ -8,6 +8,7 @@ import { ResponseHelper } from '../../../common/helpers/response.helper';
 import {
   ActualizarCompraCabeceraDto,
   ActualizarCompraDetalleDto,
+  AsignarCilindrosCompraDto,
   CreateCompraDetalleLineaDto,
   CreateCompraDto,
   FiltroComprasDto,
@@ -52,6 +53,11 @@ export class ComprasLogic {
 
   async actualizarCabecera(id: number, dto: ActualizarCompraCabeceraDto) {
     const result = await this.comprasModel.actualizarCabecera(id, dto);
+    return mapSingleResult(result, `Comprobante de compra ${id} no encontrado`);
+  }
+
+  async asignarCilindros(id: number, dto: AsignarCilindrosCompraDto) {
+    const result = await this.comprasModel.asignarCilindros(id, dto);
     return mapSingleResult(result, `Comprobante de compra ${id} no encontrado`);
   }
 

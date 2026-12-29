@@ -3,6 +3,7 @@ import { validate } from 'class-validator';
 import { DatabaseService } from '../../../database/database.service';
 import {
   ActualizarCompraCabeceraDto,
+  AsignarCilindrosCompraDto,
   CreateCompraDto,
 } from '../dto/compras.dto';
 import { ComprasModel } from './compras.model';
@@ -21,12 +22,12 @@ describe('Compras: porcentaje de IGV editable', () => {
     idAlmacen: 1,
   } as CreateCompraDto;
 
-  it('pasa porcentajeIgv como último parámetro de com_crear_compra (p_porcentaje_igv)', async () => {
+  it('pasa porcentajeIgv a com_crear_compra (p_porcentaje_igv)', async () => {
     const { db, model } = setup();
     await model.crear({ ...baseCrear, porcentajeIgv: 10.5 } as CreateCompraDto);
     const [fn, args] = db.callFunctionJson.mock.calls[0];
     expect(fn).toBe('com_crear_compra');
-    expect(args).toHaveLength(31);
+    expect(args).toHaveLength(34);
     expect(args[29]).toBe(10.5);
   });
 
@@ -104,7 +105,7 @@ describe('Compras: fecha de gasto y fecha de emisión', () => {
       fechaEmision: '2026-11-10',
     } as CreateCompraDto);
     const args = db.callFunctionJson.mock.calls[0][1];
-    expect(args).toHaveLength(31);
+    expect(args).toHaveLength(34);
     expect(args[30]).toBe('2026-11-10');
   });
 
@@ -209,5 +210,59 @@ describe('Compras: vaciar fecha de emisión y tipo de comprobante', () => {
       }),
     );
     expect(errores).toHaveLength(0);
+  });
+});
+
+describe('Compras: cilindros de una recarga externa', () => {
+  function setup() {
+    const db = {
+      callFunctionJson: jest.fn().mockResolvedValue({ registro: { id: 1 } }),
+    };
+    return { db, model: new ComprasModel(db as unknown as DatabaseService) };
+  }
+  const base = { fecha: '2026-12-28', idRecargaPlanta: 9 } as CreateCompraDto;
+
+  it('envía los cilindros cubiertos y los que llegaron al final de com_crear_compra', async () => {
+    const { db, model } = setup();
+    await model.crear({
+      ...base,
+      balonesCubiertos: [1, 2],
+      balonesLlegados: [],
+      gasLlegados: [{ idBalon: 3, cantidad: 9.5 }],
+    } as CreateCompraDto);
+    const [, args] = db.callFunctionJson.mock.calls[0];
+    expect(args[31]).toEqual([1, 2]);
+    expect(args[32]).toEqual([]);
+    expect(args).toHaveLength(34);
+    expect(JSON.parse(args[33])).toEqual([{ id_balon: 3, cantidad: 9.5 }]);
+  });
+
+  it('sin listas envía NULL (la función toma toda la guía)', async () => {
+    const { db, model } = setup();
+    await model.crear(base);
+    expect(db.callFunctionJson.mock.calls[0][1].slice(31)).toEqual([
+      null,
+      null,
+      null,
+    ]);
+  });
+
+  it('corrige los cilindros con com_asignar_cilindros_compra', async () => {
+    const { db, model } = setup();
+    await model.asignarCilindros(7, { balones: [3], idUsuarioAuditoria: 5 });
+    expect(db.callFunctionJson).toHaveBeenCalledWith(
+      'com_asignar_cilindros_compra',
+      [7, [3], 5],
+    );
+  });
+
+  it.each([
+    [[1, 2], 0],
+    [[], 1],
+    [['x'], 1],
+    [undefined, 1],
+  ])('valida la lista de cilindros %p', async (balones, errores) => {
+    const dto = plainToInstance(AsignarCilindrosCompraDto, { balones });
+    expect(await validate(dto)).toHaveLength(errores);
   });
 });

@@ -20,6 +20,7 @@ import {
   PRECIO_UNITARIO_NUMBER_OPTIONS,
 } from '../../../common/constants/money';
 import { AuditoriaDto } from '../../../common/dto/auditoria.dto';
+import { GasCilindroDto } from '../../../common/dto/gas-cilindro.dto';
 import { FiltroPaginacionDto } from '../../../common/dto/filtro-paginacion.dto';
 
 function toOptionalBoolean(value: unknown) {
@@ -398,6 +399,54 @@ export class CreateCompraDto extends AuditoriaDto {
   @ValidateNested({ each: true })
   @Type(() => CreateCompraDetalleDto)
   detalles?: CreateCompraDetalleDto[];
+
+  @ApiPropertyOptional({
+    type: [Number],
+    description:
+      'Recarga externa: ids de los cilindros de la guía que cubre este comprobante. Sin enviar = todos los que aún no tienen comprobante.',
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayNotEmpty({
+    message: 'Marca al menos un cilindro que cubra este comprobante',
+  })
+  @IsInt({ each: true })
+  balonesCubiertos?: number[];
+
+  @ApiPropertyOptional({
+    type: [Number],
+    description:
+      'Recarga externa: ids de los cilindros que llegaron, estén o no en el comprobante. Solo aplica con guardarBalonesAlmacen; sin enviar = todos los que siguen en planta.',
+  })
+  @IsOptional()
+  @IsArray()
+  @IsInt({ each: true })
+  balonesLlegados?: number[];
+
+  @ApiPropertyOptional({
+    type: [GasCilindroDto],
+    description:
+      'Gas con que llegó cada cilindro sin comprobante. Entra al stock una sola vez: la compra que lo cubra después solo se asocia.',
+  })
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => GasCilindroDto)
+  gasLlegados?: GasCilindroDto[];
+}
+
+export class AsignarCilindrosCompraDto extends AuditoriaDto {
+  @ApiProperty({
+    type: [Number],
+    description:
+      'Ids de los cilindros de la guía de recarga que cubre la compra (reemplaza la lista actual)',
+  })
+  @IsArray()
+  @ArrayNotEmpty({
+    message: 'Marca al menos un cilindro que cubra este comprobante',
+  })
+  @IsInt({ each: true })
+  balones!: number[];
 }
 
 export class ActualizarCompraCabeceraDto extends AuditoriaDto {

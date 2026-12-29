@@ -25,6 +25,7 @@ import type { AuthenticatedUser } from '../../../common/interfaces/authenticated
 import {
   ActualizarCompraCabeceraDto,
   ActualizarCompraDetalleDto,
+  AsignarCilindrosCompraDto,
   CreateCompraDetalleLineaDto,
   CreateCompraDto,
   FiltroComprasDto,
@@ -100,6 +101,22 @@ export class ComprasController {
   ) {
     dto.idUsuarioAuditoria = req.user.id;
     return this.comprasLogic.actualizarCabecera(id, dto);
+  }
+
+  @Patch(':id/cilindros')
+  @Permisos(PermisoBanderas.COMPRAS_EDITAR)
+  @ApiOperation({
+    summary:
+      'Corregir qué cilindros de la guía de recarga externa cubre la compra',
+  })
+  @ApiOkResponse({ description: 'Cilindros actualizados correctamente' })
+  asignarCilindros(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: AsignarCilindrosCompraDto,
+    @Req() req: AuthRequest,
+  ) {
+    dto.idUsuarioAuditoria = req.user.id;
+    return this.comprasLogic.asignarCilindros(id, dto);
   }
 
   @Post(':id/detalle')

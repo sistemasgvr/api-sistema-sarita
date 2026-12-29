@@ -143,6 +143,11 @@ BEGIN
               AND v_id_tipo_doc_compra IS NOT NULL
               AND m.id_tipo_documento_origen = v_id_tipo_doc_compra
               AND m.id_documento_origen = p_id_comprobante
+              -- El gas de una recarga en planta lo valida bal_sincronizar_gas_retorno_planta por saldo final.
+              AND NOT EXISTS (
+                  SELECT 1 FROM gen_lista_opciones lo
+                  WHERE lo.id = m.id_tipo_movimiento AND lo.nombre = 'ENTRADA_PLANTA_EXTERNA'
+              )
               AND NOT (
                   m.naturaleza = 'PRODUCTO'
                   AND EXISTS (
@@ -194,15 +199,6 @@ BEGIN
         );
     END IF;
 
-    v_result_movimiento := inv_revertir_por_documento(
-        'COMPRA',
-        p_id_comprobante,
-        p_id_usuario_auditoria
-    );
-    IF (v_result_movimiento->>'error') IS NOT NULL THEN
-        RAISE EXCEPTION 'No se pudo anular: %', v_result_movimiento->>'error';
-    END IF;
-
     UPDATE com_comprobante_compra
     SET estado = 0,
         id_usuario_modificacion = p_id_usuario_auditoria,
@@ -215,6 +211,37 @@ BEGIN
         fecha_modificacion = NOW()
     WHERE id_comprobante = p_id_comprobante;
 
+    -- Recarga en planta externa: libera solo los cilindros de esta compra. Los que ya llegaron
+    -- conservan su gas como provisional; las demás compras de la guía no se tocan.
+    FOR v_orden IN
+        SELECT d.id
+        FROM doc_salida d
+        WHERE d.estado = 1
+          AND (
+              d.id = (SELECT c.id_doc_salida FROM com_comprobante_compra c WHERE c.id = p_id_comprobante)
+              OR d.id_comprobante_compra = p_id_comprobante
+          )
+        FOR UPDATE
+    LOOP
+        UPDATE doc_salida_detalle
+        SET id_comprobante_compra = NULL,
+            id_usuario_modificacion = p_id_usuario_auditoria,
+            fecha_modificacion = NOW()
+        WHERE id_doc_salida = v_orden.id AND id_comprobante_compra = p_id_comprobante;
+
+        PERFORM bal_refrescar_cabecera_recarga_planta(v_orden.id, p_id_usuario_auditoria);
+        PERFORM bal_sincronizar_gas_retorno_planta(v_orden.id, p_id_usuario_auditoria);
+    END LOOP;
+
+    v_result_movimiento := inv_revertir_por_documento(
+        'COMPRA',
+        p_id_comprobante,
+        p_id_usuario_auditoria
+    );
+    IF (v_result_movimiento->>'error') IS NOT NULL THEN
+        RAISE EXCEPTION 'No se pudo anular: %', v_result_movimiento->>'error';
+    END IF;
+
     IF cardinality(v_ids_balones_compra) > 0 THEN
         UPDATE bal_balon
         SET estado = 0,
@@ -223,25 +250,6 @@ BEGIN
         WHERE id = ANY (v_ids_balones_compra)
           AND estado = 1;
     END IF;
-
-    FOR v_orden IN
-        SELECT id
-        FROM doc_salida
-        WHERE id_comprobante_compra = p_id_comprobante
-          AND estado = 1
-        FOR UPDATE
-    LOOP
-        UPDATE doc_salida
-        SET
-            id_comprobante_compra = NULL,
-            serie_factura = NULL,
-            numero_factura = NULL,
-            id_usuario_modificacion = p_id_usuario_auditoria,
-            fecha_modificacion = NOW()
-        WHERE id = v_orden.id;
-
-        PERFORM bal_sincronizar_gas_retorno_planta(v_orden.id, p_id_usuario_auditoria);
-    END LOOP;
 
     UPDATE bal_movimiento_recarga
     SET

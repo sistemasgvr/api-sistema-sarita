@@ -64,6 +64,113 @@ DROP FUNCTION IF EXISTS public.com_crear_compra (
   p_porcentaje_igv numeric
 );
 
+DROP FUNCTION IF EXISTS public.com_crear_compra (
+  p_id_tipo_comprobante integer,
+  p_serie character varying,
+  p_numero character varying,
+  p_fecha date,
+  p_id_proveedor integer,
+  p_id_almacen integer,
+  p_detalles jsonb,
+  p_id_comprobante_referencia integer,
+  p_id_doc_salida integer,
+  p_id_tipo_registro integer,
+  p_id_categoria_gasto integer,
+  p_id_sucursal integer,
+  p_id_moneda integer,
+  p_id_condicion_pago integer,
+  p_declarar_sunat boolean,
+  p_glosa character varying,
+  p_id_usuario_auditoria integer,
+  p_registrar_retorno_balones boolean,
+  p_fecha_llegada_almacen date,
+  p_lote character varying,
+  p_fecha_vencimiento_lote date,
+  p_fecha_prueba_hidrostatica date,
+  p_serie_guia_ingreso character varying,
+  p_numero_guia_ingreso character varying,
+  p_fecha_vencimiento_cxp date,
+  p_cuotas_cxp jsonb,
+  p_id_medio_pago integer,
+  p_id_cuenta_bancaria integer,
+  p_numero_operacion character varying,
+  p_porcentaje_igv numeric,
+  p_fecha_emision date
+);
+
+DROP FUNCTION IF EXISTS public.com_crear_compra (
+  p_id_tipo_comprobante integer,
+  p_serie character varying,
+  p_numero character varying,
+  p_fecha date,
+  p_id_proveedor integer,
+  p_id_almacen integer,
+  p_detalles jsonb,
+  p_id_comprobante_referencia integer,
+  p_id_doc_salida integer,
+  p_id_tipo_registro integer,
+  p_id_categoria_gasto integer,
+  p_id_sucursal integer,
+  p_id_moneda integer,
+  p_id_condicion_pago integer,
+  p_declarar_sunat boolean,
+  p_glosa character varying,
+  p_id_usuario_auditoria integer,
+  p_registrar_retorno_balones boolean,
+  p_fecha_llegada_almacen date,
+  p_lote character varying,
+  p_fecha_vencimiento_lote date,
+  p_fecha_prueba_hidrostatica date,
+  p_serie_guia_ingreso character varying,
+  p_numero_guia_ingreso character varying,
+  p_fecha_vencimiento_cxp date,
+  p_cuotas_cxp jsonb,
+  p_id_medio_pago integer,
+  p_id_cuenta_bancaria integer,
+  p_numero_operacion character varying,
+  p_porcentaje_igv numeric,
+  p_fecha_emision date,
+  p_balones_cubiertos integer[],
+  p_balones_llegados integer[]
+);
+
+DROP FUNCTION IF EXISTS public.com_crear_compra (
+  p_id_tipo_comprobante integer,
+  p_serie character varying,
+  p_numero character varying,
+  p_fecha date,
+  p_id_proveedor integer,
+  p_id_almacen integer,
+  p_detalles jsonb,
+  p_id_comprobante_referencia integer,
+  p_id_doc_salida integer,
+  p_id_tipo_registro integer,
+  p_id_categoria_gasto integer,
+  p_id_sucursal integer,
+  p_id_moneda integer,
+  p_id_condicion_pago integer,
+  p_declarar_sunat boolean,
+  p_glosa character varying,
+  p_id_usuario_auditoria integer,
+  p_registrar_retorno_balones boolean,
+  p_fecha_llegada_almacen date,
+  p_lote character varying,
+  p_fecha_vencimiento_lote date,
+  p_fecha_prueba_hidrostatica date,
+  p_serie_guia_ingreso character varying,
+  p_numero_guia_ingreso character varying,
+  p_fecha_vencimiento_cxp date,
+  p_cuotas_cxp jsonb,
+  p_id_medio_pago integer,
+  p_id_cuenta_bancaria integer,
+  p_numero_operacion character varying,
+  p_porcentaje_igv numeric,
+  p_fecha_emision date,
+  p_balones_cubiertos integer[],
+  p_balones_llegados integer[],
+  p_gas_llegados jsonb
+);
+
 CREATE OR REPLACE FUNCTION public.com_crear_compra (
   p_id_tipo_comprobante integer,
   p_serie character varying,
@@ -95,7 +202,13 @@ CREATE OR REPLACE FUNCTION public.com_crear_compra (
   p_id_cuenta_bancaria integer DEFAULT NULL::integer,
   p_numero_operacion character varying DEFAULT NULL::character varying,
   p_porcentaje_igv numeric DEFAULT 18,
-  p_fecha_emision date DEFAULT NULL::date
+  p_fecha_emision date DEFAULT NULL::date,
+  -- Recarga en planta externa. Cilindros que cubre este comprobante (NULL = todos los que aún no tienen
+  -- uno) y cilindros que llegaron, estén o no en el comprobante (NULL = todos los que siguen en planta).
+  p_balones_cubiertos integer[] DEFAULT NULL::integer[],
+  p_balones_llegados integer[] DEFAULT NULL::integer[],
+  -- [{id_balon, cantidad}]: gas que trajo cada cilindro que llegó y no está en este comprobante.
+  p_gas_llegados jsonb DEFAULT NULL::jsonb
 ) RETURNS json LANGUAGE plpgsql AS $function$
 DECLARE
     v_id_compra           INTEGER;
@@ -126,8 +239,7 @@ DECLARE
     v_glosa_final         VARCHAR;
     v_orden               RECORD;
     v_registrar_retorno   BOOLEAN;
-    v_retorno_ya_registrado BOOLEAN := FALSE;
-    v_id_tipo_entrada_planta INTEGER;
+    v_cubiertos           INTEGER[];
     v_fecha_llegada       DATE;
     v_lote                VARCHAR;
     v_fecha_venc_lote     DATE;
@@ -211,17 +323,12 @@ BEGIN
             rp.fecha_prueba_hidrostatica,
             rp.fecha_llegada_almacen,
             rp.id_lote_protocolo,
-            c.id AS id_compra_vinculada,
-            c.serie AS serie_compra_vinculada,
-            c.numero AS numero_compra_vinculada,
             est.nombre AS estado_ciclo,
             tor.nombre AS tipo_orden
         INTO v_orden
         FROM doc_salida rp
         JOIN gen_lista_opciones est ON est.id = rp.id_estado_ciclo
         JOIN gen_lista_opciones tor ON tor.id = rp.id_tipo_orden
-        LEFT JOIN com_comprobante_compra c
-            ON c.id = rp.id_comprobante_compra AND c.estado = 1
         WHERE rp.id = p_id_doc_salida AND rp.estado = 1
         FOR UPDATE OF rp;
 
@@ -243,14 +350,31 @@ BEGIN
             );
         END IF;
 
-        IF v_orden.id_compra_vinculada IS NOT NULL THEN
-            RETURN json_build_object(
-                'error', format(
-                    'La orden de recarga ya tiene la compra %s vinculada; anúlala antes de registrar otra',
-                    COALESCE(NULLIF(TRIM(CONCAT_WS('-', v_orden.serie_compra_vinculada, v_orden.numero_compra_vinculada)), ''), '#' || v_orden.id_compra_vinculada)
-                ),
-                'registro', NULL
-            );
+        -- Con el reparto sin terminar los cilindros aún van camino a la planta.
+        SELECT r.aviso || ' para poder guardar la compra' INTO v_err_pago
+        FROM age_reparto_activo_orden(p_id_doc_salida) r;
+        IF v_err_pago IS NOT NULL THEN
+            RETURN json_build_object('error', v_err_pago, 'registro', NULL);
+        END IF;
+
+        IF p_balones_cubiertos IS NULL THEN
+            SELECT array_agg(c.id_balon ORDER BY c.item) INTO v_cubiertos
+            FROM bal_cilindros_recarga_planta(p_id_doc_salida) c
+            WHERE c.id_comprobante_compra IS NULL;
+
+            IF v_cubiertos IS NULL THEN
+                RETURN json_build_object(
+                    'error', 'Todos los cilindros de la orden de recarga ya tienen comprobante de compra',
+                    'registro', NULL
+                );
+            END IF;
+        ELSE
+            SELECT array_agg(DISTINCT x) INTO v_cubiertos FROM unnest(p_balones_cubiertos) x WHERE x IS NOT NULL;
+
+            v_err_pago := com_validar_cilindros_compra(p_id_doc_salida, v_cubiertos);
+            IF v_err_pago IS NOT NULL THEN
+                RETURN json_build_object('error', v_err_pago, 'registro', NULL);
+            END IF;
         END IF;
 
         IF v_orden.id_proveedor IS NOT NULL
@@ -406,36 +530,27 @@ BEGIN
         v_fecha_venc_lote := COALESCE(p_fecha_vencimiento_lote, v_orden.fecha_vencimiento_lote);
         v_fecha_ph := COALESCE(p_fecha_prueba_hidrostatica, v_orden.fecha_prueba_hidrostatica);
 
-        SELECT lo.id INTO v_id_tipo_entrada_planta
-        FROM gen_lista_opciones lo
-        JOIN gen_lista l ON l.id = lo.id_lista
-        WHERE l.nombre = 'TipoMovInvUnificado'
-          AND lo.nombre = 'ENTRADA_PLANTA_EXTERNA'
-          AND lo.estado = 1
-        LIMIT 1;
+        UPDATE doc_salida_detalle
+        SET id_comprobante_compra = v_id_compra,
+            id_usuario_modificacion = p_id_usuario_auditoria,
+            fecha_modificacion = NOW()
+        WHERE id_doc_salida = p_id_doc_salida
+          AND estado = 1
+          AND id_balon = ANY (v_cubiertos);
 
-        IF v_id_tipo_entrada_planta IS NULL THEN
-            RAISE EXCEPTION 'Falta configurar ENTRADA_PLANTA_EXTERNA en TipoMovInvUnificado';
+        v_err_pago := com_validar_gas_ingresado_compra(v_id_compra);
+        IF v_err_pago IS NOT NULL THEN
+            RAISE EXCEPTION '%', v_err_pago;
         END IF;
 
-        SELECT EXISTS (
-            SELECT 1
-            FROM inv_movimiento m
-            JOIN doc_salida_detalle dd ON dd.id = m.id_documento_detalle
-            WHERE m.estado = 1
-              AND m.id_tipo_movimiento = v_id_tipo_entrada_planta
-              AND m.naturaleza = 'BALON'
-              AND dd.id_doc_salida = p_id_doc_salida
-              AND dd.id_balon IS NOT NULL
-              AND m.id_balon = dd.id_balon
-        ) INTO v_retorno_ya_registrado;
-
-        IF v_registrar_retorno AND NOT v_retorno_ya_registrado THEN
-            v_fecha_llegada := COALESCE(p_fecha_llegada_almacen, p_fecha);
-        ELSE
-            v_registrar_retorno := FALSE;
-            v_fecha_llegada := NULL;
-        END IF;
+        -- Marcar el retorno sin nada pendiente de llegar no es un error: solo se vincula la compra.
+        v_registrar_retorno := v_registrar_retorno
+            AND COALESCE(cardinality(p_balones_llegados), 1) > 0
+            AND (
+                p_balones_llegados IS NOT NULL
+                OR EXISTS (SELECT 1 FROM bal_cilindros_recarga_planta(p_id_doc_salida) c WHERE NOT c.llego)
+            );
+        v_fecha_llegada := CASE WHEN v_registrar_retorno THEN COALESCE(p_fecha_llegada_almacen, p_fecha) END;
 
         UPDATE doc_salida
         SET id_comprobante_compra   = v_id_compra,
@@ -464,15 +579,18 @@ BEGIN
                 p_guardar_balones_almacen  => TRUE,
                 p_lote                     => v_lote,
                 p_fecha_vencimiento_lote   => v_fecha_venc_lote,
-                p_fecha_prueba_hidrostatica => v_fecha_ph,
+                p_fecha_prueba_hidrostatica => p_fecha_prueba_hidrostatica,
                 p_id_usuario_auditoria     => p_id_usuario_auditoria,
-                p_id_lote_protocolo        => v_orden.id_lote_protocolo
+                p_balones                  => p_balones_llegados,
+                p_serie_guia_ingreso       => p_serie_guia_ingreso,
+                p_numero_guia_ingreso      => p_numero_guia_ingreso,
+                p_gas_llegados             => p_gas_llegados
             );
 
             IF v_link_planta->>'error' IS NOT NULL THEN
                 RAISE EXCEPTION '%', v_link_planta->>'error';
             END IF;
-        ELSIF v_retorno_ya_registrado THEN
+        ELSE
             PERFORM bal_sincronizar_gas_retorno_planta(p_id_doc_salida, p_id_usuario_auditoria);
         END IF;
     END IF;

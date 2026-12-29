@@ -35,6 +35,27 @@ export interface DocumentoSalidaDetalleRegistro {
   glosa: string | null;
   id_movimiento: number | null;
   origen_detalle: 'VENTA' | 'PRESTAMO' | 'PROPIO';
+  /** Recarga en planta externa: situación de cada cilindro. NULL en lo demás. */
+  llego?: boolean | null;
+  fecha_llegada?: string | null;
+  id_almacen_llegada?: number | null;
+  nombre_almacen_llegada?: string | null;
+  serie_guia_ingreso?: string | null;
+  numero_guia_ingreso?: string | null;
+  /** Gas con que llegó sin comprobante (unidad de su capacidad). */
+  cantidad_gas_llegada?: number | null;
+  id_comprobante_compra?: number | null;
+  comprobante_compra?: string | null;
+}
+
+/** Compra vigente vinculada a una recarga en planta externa. */
+export interface DocumentoSalidaCompraRegistro {
+  id: number;
+  serie: string | null;
+  numero: string | null;
+  fecha: string;
+  total_importe: number;
+  total_cilindros: number;
 }
 
 export interface DocumentoSalidaReferenciaRegistro {
@@ -51,6 +72,9 @@ export interface DocumentoSalidaReferenciaRegistro {
 /** Cabecera completa devuelta por `doc_obtener_salida`. */
 export interface DocumentoSalidaRegistro {
   id_actividad_reparto?: number | null;
+  /** Reparto sin terminar: una guía de recarga no admite compras ni ingresos mientras lo tenga. */
+  id_reparto_activo?: number | null;
+  estado_reparto_activo?: string | null;
   id_empresa: number | null;
   id: number;
   numero: string;
@@ -194,6 +218,11 @@ export interface DocumentoSalidaRegistro {
   detalle_desde_venta: boolean;
   venta_anulada: boolean;
   detalle: DocumentoSalidaDetalleRegistro[];
+  /** Avance de la recarga en planta externa (NULL en otros documentos). */
+  total_cilindros?: number | null;
+  total_llegados?: number | null;
+  total_con_comprobante?: number | null;
+  compras?: DocumentoSalidaCompraRegistro[];
   referencias: DocumentoSalidaReferenciaRegistro[];
 }
 
@@ -246,6 +275,10 @@ export interface DocumentoSalidaListItem {
   observaciones: string | null;
   detalle_desde_venta: boolean;
   total_items: number;
+  total_cilindros?: number;
+  /** Solo recarga en planta externa. */
+  total_llegados?: number | null;
+  total_con_comprobante?: number | null;
   fecha_creacion: string;
 }
 

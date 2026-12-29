@@ -12,7 +12,7 @@ CREATE OR REPLACE FUNCTION public.doc_anular_salida (
 ) RETURNS json LANGUAGE plpgsql AS $function$
 DECLARE
     v_doc RECORD;
-    v_compra RECORD;
+    v_compras TEXT;
     v_id_anulada INTEGER;
     v_rev JSON;
     v_id_disponible INTEGER;
@@ -53,18 +53,19 @@ BEGIN
         );
     END IF;
 
-    IF v_doc.id_comprobante_compra IS NOT NULL AND EXISTS (
-        SELECT 1 FROM com_comprobante_compra c
-        WHERE c.id = v_doc.id_comprobante_compra AND c.estado = 1
-    ) THEN
-        SELECT c.serie, c.numero INTO v_compra
-        FROM com_comprobante_compra c
-        WHERE c.id = v_doc.id_comprobante_compra;
+    SELECT string_agg(COALESCE(NULLIF(TRIM(CONCAT_WS('-', c.serie, c.numero)), ''), '#' || c.id), ', ' ORDER BY c.id)
+    INTO v_compras
+    FROM com_comprobante_compra c
+    WHERE c.estado = 1
+      AND (c.id = v_doc.id_comprobante_compra OR c.id_doc_salida = p_id);
 
+    IF v_compras IS NOT NULL THEN
         RETURN json_build_object(
             'error', format(
-                'La orden tiene la compra %s vinculada; anúlala primero en Compras',
-                COALESCE(NULLIF(TRIM(CONCAT_WS('-', v_compra.serie, v_compra.numero)), ''), '#' || v_doc.id_comprobante_compra)
+                CASE WHEN POSITION(',' IN v_compras) > 0
+                     THEN 'La orden tiene las compras %s vinculadas; anúlalas primero en Compras'
+                     ELSE 'La orden tiene la compra %s vinculada; anúlala primero en Compras' END,
+                v_compras
             ),
             'registro', NULL
         );
@@ -150,6 +151,12 @@ BEGIN
 
         UPDATE doc_salida_detalle
         SET id_movimiento = NULL,
+            id_comprobante_compra = NULL,
+            fecha_llegada = NULL,
+            id_almacen_llegada = NULL,
+            serie_guia_ingreso = NULL,
+            numero_guia_ingreso = NULL,
+            cantidad_gas_llegada = NULL,
             id_usuario_modificacion = p_id_usuario_auditoria,
             fecha_modificacion = NOW()
         WHERE id_doc_salida = p_id;

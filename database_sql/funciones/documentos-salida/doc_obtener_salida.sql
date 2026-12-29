@@ -148,8 +148,28 @@ BEGIN
                 p.nombre AS nombre_producto,
                 dd.glosa,
                 dd.id_movimiento,
-                'PROPIO'::VARCHAR AS origen_detalle
+                'PROPIO'::VARCHAR AS origen_detalle,
+                cr.llego,
+                cr.fecha_llegada,
+                cr.id_almacen_llegada,
+                allg.nombre AS nombre_almacen_llegada,
+                dd.serie_guia_ingreso,
+                dd.numero_guia_ingreso,
+                -- Gas anotado al llegar sin comprobante, en la unidad de la capacidad del cilindro.
+                dd.cantidad_gas_llegada,
+                cr.id_comprobante_compra,
+                COALESCE(NULLIF(TRIM(CONCAT_WS('-', ccr.serie, ccr.numero)), ''), '#' || ccr.id) AS comprobante_compra
             FROM doc_salida_detalle dd
+            -- Solo tiene filas en una recarga en planta externa.
+            LEFT JOIN (
+                SELECT c.*
+                FROM doc_salida ds
+                JOIN gen_lista_opciones t ON t.id = ds.id_tipo_orden AND t.nombre = 'RECARGA_PLANTA_EXTERNA'
+                CROSS JOIN LATERAL bal_cilindros_recarga_planta(ds.id) c
+                WHERE ds.id = p_id
+            ) cr ON cr.id_detalle = dd.id
+            LEFT JOIN gen_almacen allg ON allg.id = cr.id_almacen_llegada
+            LEFT JOIN com_comprobante_compra ccr ON ccr.id = cr.id_comprobante_compra
             LEFT JOIN pro_producto p ON p.id = dd.id_producto
             LEFT JOIN bal_balon b ON b.id = dd.id_balon
             LEFT JOIN bal_tipo_balon tb ON tb.id = b.id_tipo_balon
@@ -171,6 +191,8 @@ BEGIN
              WHERE a.id_doc_salida = d.id AND a.estado = 1 AND UPPER(TRIM(ta.nombre)) = 'REPARTO'
                AND COALESCE(UPPER(TRIM(ea.nombre)), '') NOT IN ('CANCELADA', 'CANCELADO')
              ORDER BY a.id DESC LIMIT 1) AS id_actividad_reparto,
+            (SELECT r.id FROM age_reparto_activo_orden(d.id) r) AS id_reparto_activo,
+            (SELECT r.nombre_estado FROM age_reparto_activo_orden(d.id) r) AS estado_reparto_activo,
             d.id_tipo_orden, tor.nombre AS nombre_tipo_orden,
             d.id_estado_ciclo, ec.nombre AS nombre_estado_ciclo,
             d.emitido_sunat,
@@ -291,6 +313,21 @@ BEGIN
             (d.id_venta IS NOT NULL) AS detalle_desde_venta,
             COALESCE(v_venta_anulada, FALSE) AS venta_anulada,
             v_detalle AS detalle,
+            av.total_cilindros,
+            av.total_llegados,
+            av.total_con_comprobante,
+            (
+                SELECT COALESCE(json_agg(row_to_json(cx) ORDER BY cx.id), '[]'::JSON)
+                FROM (
+                    SELECT c.id, c.serie, c.numero, c.fecha, c.total_importe,
+                           COUNT(dd.id) AS total_cilindros
+                    FROM com_comprobante_compra c
+                    LEFT JOIN doc_salida_detalle dd
+                        ON dd.id_comprobante_compra = c.id AND dd.id_doc_salida = d.id AND dd.estado = 1
+                    WHERE c.id_doc_salida = d.id AND c.estado = 1
+                    GROUP BY c.id
+                ) cx
+            ) AS compras,
             (
                 SELECT COALESCE(json_agg(row_to_json(r)), '[]'::JSON)
                 FROM (
@@ -339,6 +376,12 @@ BEGIN
         LEFT JOIN gen_lista_opciones tddest ON tddest.id = dest.id_tipo_documento
         LEFT JOIN gen_lista_opciones tdcli ON tdcli.id = cli.id_tipo_documento
         LEFT JOIN auth_usuarios uc ON uc.id = d.id_usuario_creacion
+        LEFT JOIN LATERAL (
+            SELECT COUNT(*) AS total_cilindros,
+                   COUNT(*) FILTER (WHERE cr.llego) AS total_llegados,
+                   COUNT(cr.id_comprobante_compra) AS total_con_comprobante
+            FROM bal_cilindros_recarga_planta(d.id) cr
+        ) av ON tor.nombre = 'RECARGA_PLANTA_EXTERNA'
         WHERE d.id = p_id AND d.estado = 1
     ) t;
 

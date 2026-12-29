@@ -19,6 +19,7 @@ DECLARE
     v_delta               NUMERIC(12,4);
     v_importe             NUMERIC(12,4);
     v_result_movimiento   JSON;
+    v_rechazo             TEXT;
 BEGIN
     SET TIME ZONE 'America/Lima';
 
@@ -64,6 +65,15 @@ BEGIN
 
     v_delta := v_nueva_cantidad - v_detalle.cantidad;
 
+    IF v_delta <> 0 THEN
+        v_rechazo := com_validar_gas_ingresado_compra(
+            v_detalle.id_comprobante, v_detalle.id_producto, v_detalle.id, v_nueva_cantidad
+        );
+        IF v_rechazo IS NOT NULL THEN
+            RETURN json_build_object('error', v_rechazo, 'registro', NULL);
+        END IF;
+    END IF;
+
     IF v_detalle.afecta_stock AND v_delta <> 0 THEN
         v_result_movimiento := inv_revertir_por_documento(
             'COMPRA',
@@ -102,6 +112,9 @@ BEGIN
         id_usuario_modificacion = p_id_usuario_auditoria,
         fecha_modificacion = NOW()
     WHERE id = p_id_detalle;
+
+    -- Compra de recarga en planta externa: el gas ingresado sigue a lo facturado.
+    PERFORM com_sincronizar_gas_recarga_compra(v_detalle.id_comprobante, p_id_usuario_auditoria);
 
     PERFORM com_recalcular_totales_compra(v_detalle.id_comprobante, p_id_usuario_auditoria);
 

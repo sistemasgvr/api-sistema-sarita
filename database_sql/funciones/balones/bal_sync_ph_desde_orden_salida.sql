@@ -4,16 +4,26 @@ DROP FUNCTION IF EXISTS public.bal_sync_ph_desde_orden_salida (
   p_id_usuario_auditoria integer
 );
 
+DROP FUNCTION IF EXISTS public.bal_sync_ph_desde_orden_salida (
+  p_id_doc_salida integer,
+  p_id_usuario_auditoria integer,
+  p_balones integer[],
+  p_fecha date
+);
+
 CREATE OR REPLACE FUNCTION public.bal_sync_ph_desde_orden_salida (
   p_id_doc_salida integer,
-  p_id_usuario_auditoria integer DEFAULT NULL::integer
+  p_id_usuario_auditoria integer DEFAULT NULL::integer,
+  p_balones integer[] DEFAULT NULL::integer[],
+  p_fecha date DEFAULT NULL::date
 ) RETURNS void LANGUAGE plpgsql AS $function$
 DECLARE
     v_doc RECORD;
     v_id_balon INTEGER;
     v_observacion VARCHAR;
 BEGIN
-    SELECT d.id, d.numero, d.fecha_prueba_hidrostatica
+    -- p_balones: solo los cilindros de ese ingreso (NULL = todos los de la orden).
+    SELECT d.id, d.numero, COALESCE(p_fecha, d.fecha_prueba_hidrostatica) AS fecha_prueba_hidrostatica
     INTO v_doc
     FROM doc_salida d
     WHERE d.id = p_id_doc_salida AND d.estado = 1;
@@ -33,6 +43,7 @@ BEGIN
         WHERE dd.id_doc_salida = p_id_doc_salida
           AND dd.estado = 1
           AND dd.id_balon IS NOT NULL
+          AND (p_balones IS NULL OR dd.id_balon = ANY (p_balones))
     LOOP
         CONTINUE WHEN EXISTS (
             SELECT 1

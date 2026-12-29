@@ -17,6 +17,25 @@ DROP FUNCTION IF EXISTS public.doc_listar_salidas (
   p_codigo_estado_ciclo character varying
 );
 
+DROP FUNCTION IF EXISTS public.doc_listar_salidas (
+  p_busqueda character varying,
+  p_limite integer,
+  p_offset integer,
+  p_id_tipo_orden integer,
+  p_id_estado_ciclo integer,
+  p_id_sucursal integer,
+  p_id_almacen integer,
+  p_id_cliente integer,
+  p_emitido_sunat boolean,
+  p_fecha_desde date,
+  p_fecha_hasta date,
+  p_codigo_tipo_orden character varying,
+  p_sin_actividad_vigente boolean,
+  p_id_proveedor integer,
+  p_codigo_estado_ciclo character varying,
+  p_avance_recarga character varying
+);
+
 CREATE OR REPLACE FUNCTION public.doc_listar_salidas (
   p_busqueda character varying DEFAULT ''::character varying,
   p_limite integer DEFAULT 10,
@@ -32,7 +51,8 @@ CREATE OR REPLACE FUNCTION public.doc_listar_salidas (
   p_codigo_tipo_orden character varying DEFAULT NULL::character varying,
   p_sin_actividad_vigente boolean DEFAULT NULL::boolean,
   p_id_proveedor integer DEFAULT NULL::integer,
-  p_codigo_estado_ciclo character varying DEFAULT NULL::character varying
+  p_codigo_estado_ciclo character varying DEFAULT NULL::character varying,
+  p_avance_recarga character varying DEFAULT NULL::character varying
 ) RETURNS json LANGUAGE plpgsql AS $function$
 DECLARE
     v_registros JSON;
@@ -70,6 +90,22 @@ BEGIN
       AND (p_id_cliente IS NULL OR d.id_cliente = p_id_cliente)
       AND (p_id_proveedor IS NULL OR d.id_proveedor = p_id_proveedor)
       AND (v_estados_ciclo IS NULL OR ec.nombre = ANY (v_estados_ciclo))
+      -- Avance de la recarga en planta: FALTAN_CILINDROS, FALTA_COMPROBANTE o COMPLETA.
+      AND (
+          COALESCE(p_avance_recarga, '') = ''
+          OR (
+              tor.nombre = 'RECARGA_PLANTA_EXTERNA'
+              AND ec.nombre NOT IN ('BORRADOR', 'ANULADA')
+              AND (
+                  SELECT CASE UPPER(TRIM(p_avance_recarga))
+                      WHEN 'FALTAN_CILINDROS' THEN BOOL_OR(NOT cr.llego)
+                      WHEN 'FALTA_COMPROBANTE' THEN BOOL_OR(cr.id_comprobante_compra IS NULL)
+                      WHEN 'COMPLETA' THEN BOOL_AND(cr.llego AND cr.id_comprobante_compra IS NOT NULL)
+                  END
+                  FROM bal_cilindros_recarga_planta(d.id) cr
+              )
+          )
+      )
       AND (p_emitido_sunat IS NULL OR d.emitido_sunat = p_emitido_sunat)
       AND (p_fecha_desde IS NULL OR d.fecha >= p_fecha_desde)
       AND (p_fecha_hasta IS NULL OR d.fecha <= p_fecha_hasta)
@@ -149,6 +185,12 @@ BEGIN
                 SELECT COUNT(*) FROM doc_salida_detalle dd
                 WHERE dd.id_doc_salida = d.id AND dd.estado = 1 AND dd.id_balon IS NOT NULL
             ) AS total_cilindros,
+            CASE WHEN tor.nombre = 'RECARGA_PLANTA_EXTERNA' THEN (
+                SELECT COUNT(*) FILTER (WHERE cr.llego) FROM bal_cilindros_recarga_planta(d.id) cr
+            ) END AS total_llegados,
+            CASE WHEN tor.nombre = 'RECARGA_PLANTA_EXTERNA' THEN (
+                SELECT COUNT(cr.id_comprobante_compra) FROM bal_cilindros_recarga_planta(d.id) cr
+            ) END AS total_con_comprobante,
             (
                 SELECT COUNT(*) FROM doc_salida_detalle dd
                 WHERE dd.id_doc_salida = d.id AND dd.estado = 1 AND dd.id_balon IS NULL
@@ -174,6 +216,22 @@ BEGIN
           AND (p_id_cliente IS NULL OR d.id_cliente = p_id_cliente)
           AND (p_id_proveedor IS NULL OR d.id_proveedor = p_id_proveedor)
           AND (v_estados_ciclo IS NULL OR ec.nombre = ANY (v_estados_ciclo))
+          -- Avance de la recarga en planta: FALTAN_CILINDROS, FALTA_COMPROBANTE o COMPLETA.
+          AND (
+              COALESCE(p_avance_recarga, '') = ''
+              OR (
+                  tor.nombre = 'RECARGA_PLANTA_EXTERNA'
+                  AND ec.nombre NOT IN ('BORRADOR', 'ANULADA')
+                  AND (
+                      SELECT CASE UPPER(TRIM(p_avance_recarga))
+                          WHEN 'FALTAN_CILINDROS' THEN BOOL_OR(NOT cr.llego)
+                          WHEN 'FALTA_COMPROBANTE' THEN BOOL_OR(cr.id_comprobante_compra IS NULL)
+                          WHEN 'COMPLETA' THEN BOOL_AND(cr.llego AND cr.id_comprobante_compra IS NOT NULL)
+                      END
+                      FROM bal_cilindros_recarga_planta(d.id) cr
+                  )
+              )
+          )
           AND (p_emitido_sunat IS NULL OR d.emitido_sunat = p_emitido_sunat)
           AND (p_fecha_desde IS NULL OR d.fecha >= p_fecha_desde)
           AND (p_fecha_hasta IS NULL OR d.fecha <= p_fecha_hasta)
