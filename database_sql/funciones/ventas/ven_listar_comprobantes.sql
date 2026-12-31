@@ -147,11 +147,11 @@ BEGIN
             LEFT JOIN gen_lista_opciones ta ON ta.id = a.id_tipo_actividad
             LEFT JOIN gen_lista_opciones ea ON ea.id = a.id_estado_actividad
             WHERE (
-                    a.id_comprobante = c.id
+                    a.id_comprobante IN (SELECT mv.id FROM ven_ids_misma_venta(c.id) mv)
                     OR a.id_doc_salida IN (
                         SELECT ds.id
                         FROM doc_salida ds
-                        WHERE ds.id_venta = c.id AND ds.estado = 1
+                        WHERE ds.id_venta IN (SELECT mv.id FROM ven_ids_misma_venta(c.id) mv) AND ds.estado = 1
                     )
                   )
               AND a.estado = 1
@@ -163,7 +163,7 @@ BEGIN
             SELECT d.id, d.numero
             FROM doc_salida d
             JOIN gen_lista_opciones ec ON ec.id = d.id_estado_ciclo
-            WHERE d.id_venta = c.id
+            WHERE d.id_venta IN (SELECT mv.id FROM ven_ids_misma_venta(c.id) mv)
               AND d.estado = 1
               AND ec.nombre <> 'ANULADA'
             ORDER BY d.id DESC

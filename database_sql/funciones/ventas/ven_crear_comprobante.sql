@@ -1296,7 +1296,19 @@ BEGIN
               AND d.id_balon = b.id
               AND b.estado = 1
               AND COALESCE(d.descripcion, '') !~* 'garant[ií]a'
-              AND b.id_estado_balon = v_id_estado_disponible;
+              AND b.id_estado_balon = v_id_estado_disponible
+              -- La boleta/factura de una VSD no mueve sus cilindros: ya los reservó, entregó o
+              -- recuperó la propia VSD. Si volvieron a almacén siguen DISPONIBLE.
+              AND NOT (
+                  v_es_conversion_vsd
+                  AND EXISTS (
+                      SELECT 1
+                      FROM ven_comprobante_detalle od
+                      WHERE od.id_comprobante = p_id_comprobante_origen
+                        AND od.estado = 1
+                        AND od.id_balon = b.id
+                  )
+              );
         END IF;
     END IF;
 

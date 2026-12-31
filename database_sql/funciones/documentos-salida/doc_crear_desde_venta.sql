@@ -21,6 +21,7 @@ DECLARE
     v_id INTEGER;
     v_id_estado_pendiente_envio INTEGER;
     v_hay_balones_os BOOLEAN;
+    v_orden_existente TEXT;
 BEGIN
     SET TIME ZONE 'America/Lima';
 
@@ -28,6 +29,26 @@ BEGIN
 
     IF NOT FOUND THEN
         RETURN json_build_object('error', 'La venta indicada no existe o está anulada', 'registro', NULL);
+    END IF;
+
+    -- La VSD y su boleta/factura son una sola venta: si la entrega ya se registró en la otra,
+    -- una segunda orden volvería a reservar cilindros ya despachados.
+    SELECT format('%s (creada con %s-%s)', d.numero, vc.serie, vc.numero) INTO v_orden_existente
+    FROM doc_salida d
+    JOIN gen_lista_opciones ec ON ec.id = d.id_estado_ciclo
+    JOIN ven_comprobante vc ON vc.id = d.id_venta
+    WHERE d.id_venta IN (SELECT mv.id FROM ven_ids_misma_venta(p_id_venta) mv)
+      AND d.id_venta <> p_id_venta
+      AND d.estado = 1
+      AND ec.nombre <> 'ANULADA'
+    ORDER BY d.id DESC
+    LIMIT 1;
+
+    IF v_orden_existente IS NOT NULL THEN
+        RETURN json_build_object(
+            'error', format('Esta venta ya tiene la orden de salida %s. Ábrela en lugar de generar otra.', v_orden_existente),
+            'registro', NULL
+        );
     END IF;
 
     IF v_venta.id_almacen IS NULL THEN
